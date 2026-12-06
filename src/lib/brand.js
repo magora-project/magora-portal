@@ -32,6 +32,14 @@ export function applyBrand(brand, { explicit } = {}) {
   history.replaceState(history.state, '', url.pathname + url.search + url.hash)
 }
 
+// The link that switches to `brand`: the current path, other params and hash kept,
+// with `brand` set. A plain href, so following it reloads and applyBrand runs again.
+export function brandHref(brand, { pathname, search, hash }) {
+  const params = new URLSearchParams(search || '')
+  params.set('brand', brand)
+  return `${pathname}?${params}${hash || ''}`
+}
+
 export function pickPage(brand, Current, V4) {
   return brand === 'v4' && V4 ? V4 : Current
 }

@@ -3,7 +3,7 @@
 // Run: node src/lib/brand.test.mjs
 import test, { beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { BRANDS, COOKIE, explicitBrand, readBrand, applyBrand, pickPage } from './brand.js'
+import { BRANDS, COOKIE, explicitBrand, readBrand, applyBrand, pickPage, brandHref } from './brand.js'
 
 const KEYS = ['document', 'location', 'history']
 let saved
@@ -106,4 +106,10 @@ test('pickPage falls back to current', () => {
   assert.equal(pickPage('v4', A, undefined), A)
   assert.equal(pickPage('current', A, B), A)
   assert.equal(pickPage('v4', A, B), B)
+})
+
+test('brandHref keeps the path, other params and the hash', () => {
+  assert.equal(brandHref('current', { pathname: '/node/1', search: '?tab=a', hash: '#h' }), '/node/1?tab=a&brand=current#h')
+  assert.equal(brandHref('current', { pathname: '/node/1', search: '?brand=v4&tab=a', hash: '' }), '/node/1?brand=current&tab=a')
+  assert.equal(brandHref('current', { pathname: '/', search: '', hash: '' }), '/?brand=current')
 })
