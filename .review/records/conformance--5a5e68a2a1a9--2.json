@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "type": "conformance",
+  "slot": "conformance",
+  "input": {
+    "kind": "pr",
+    "identity": "5a5e68a2a1a9ea05b47479f39152009dedff8366",
+    "mergeBase": "47cdd90090da1537540bf1048d2dd081346858e3",
+    "head": "9355e33fab193127b070124438a3327f4637e070"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "P1",
+      "id": "D4",
+      "summary": "postcondition failed: T12 create `src/lib/brandContext.jsx`: not a file at HEAD 9355e33fab19",
+      "file": "docs/superpowers/plans/2026-11-21-portal-v4-foundation.md",
+      "line": 343,
+      "source": "postcondition",
+      "disposition": {
+        "kind": "justified-deviation",
+        "reason": "see Deviations"
+      }
+    },
+    {
+      "id": "conformance--4f9e75fa85bd--3#conformance--67fb9a8adccc--3#D15",
+      "severity": "P3",
+      "summary": "D15: Task 13 requires exporting NAV_ITEMS from Navbar.jsx, but the diff instead creates and exports it from src/lib/navItems.js; this harmless extraction changes the promised module interface and adds an unplanned file.",
+      "file": "src/lib/navItems.js",
+      "line": 2
+    }
+  ],
+  "supersedes": "conformance--5a5e68a2a1a9--1",
+  "conformance": {
+    "tasks": [
+      "T11",
+      "T12",
+      "T13"
+    ],
+    "deviations": [
+      "D4",
+      "conformance--4f9e75fa85bd--3#conformance--67fb9a8adccc--3#D15"
+    ],
+    "commands": [
+      {
+        "cmd": "node src/lib/brand.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run build",
+        "exit": 0
+      }
+    ],
+    "plan": {
+      "path": "docs/superpowers/plans/2026-11-21-portal-v4-foundation.md",
+      "blob": "6c9605941d7f3fd7372de912e8fbd47365f611b5"
+    }
+  },
+  "createdAt": "2026-12-06T01:46:52.861Z"
+}
