@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "type": "prepush",
+  "slot": "correctness",
+  "input": {
+    "kind": "pr",
+    "identity": "4f9e75fa85bd2044d78164a69d97b631dcdc45d4",
+    "mergeBase": "47cdd90090da1537540bf1048d2dd081346858e3",
+    "head": "8598e397a69082c4b292b9b5b8a453a3fc2c7ab8"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [
+    {
+      "id": "correctness--67fb9a8adccc--1#F1",
+      "severity": "P2",
+      "summary": "The navbar's z-index creates a stacking context that traps its non-portaled Listen and profile modals below Leaflet's map panes and controls, allowing the map to cover and intercept clicks on those dialogs on map pages.",
+      "file": "src/components/v4/v4.css",
+      "line": 9,
+      "disposition": {
+        "kind": "fixed",
+        "by": "correctness--4f9e75fa85bd--1"
+      }
+    }
+  ],
+  "supersedes": "correctness--67fb9a8adccc--1",
+  "createdAt": "2026-12-06T00:50:15.100Z"
+}
