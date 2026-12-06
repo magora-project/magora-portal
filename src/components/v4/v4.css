@@ -16,8 +16,10 @@
 .v4-nav-lockup { color: var(--c-paper-bg); text-decoration: none; display: block; }
 .v4-nav-actions { display: flex; align-items: center; gap: 10px; margin-left: auto; }
 .v4-listen-badge { display: inline-flex; }
-/* ListenButton sets the badge size inline (150-190px); the bar needs it compact. */
-.v4-listen-badge img { width: 52px !important; height: 52px !important; box-shadow: none !important; }
+/* ListenButton sets the badge size inline (150-190px); the bar needs it compact.
+   Child combinators only: ListenModal renders beside the button inside this
+   wrapper, and its thumbnails must keep their own size. */
+.v4-listen-badge > button > img { width: 52px !important; height: 52px !important; box-shadow: none !important; }
 .v4-nav-signin {
   background: transparent; color: var(--c-paper-bg);
   border: 1px solid var(--c-paper-rule); border-radius: 8px;
