@@ -12,6 +12,8 @@ import DonatePage from './pages/DonatePage'
 import JournalPage from './pages/JournalPage'
 import DonatePrompt from './components/DonatePrompt'
 import BrandPage from './components/BrandPage'
+import NavbarV4 from './components/v4/NavbarV4'
+import PreviewChip from './components/v4/PreviewChip'
 import { AuthProvider } from './lib/auth'
 import { initListenQueue } from './lib/listenQueue'
 import './App.css'
@@ -26,7 +28,7 @@ function App() {
     <BrowserRouter>
       <AuthProvider>
         <div className="app">
-          <BrandPage current={Navbar} />
+          <BrandPage current={Navbar} v4={NavbarV4} />
           <main className="main-content">
             <Routes>
               <Route path="/" element={<BrandPage current={MapPage} />} />
@@ -44,6 +46,7 @@ function App() {
             </Routes>
           </main>
           <DonatePrompt />
+          <PreviewChip />
         </div>
       </AuthProvider>
     </BrowserRouter>

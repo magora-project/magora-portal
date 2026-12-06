@@ -3,18 +3,12 @@ import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { getListenerAvatarUrl } from '../lib/listener'
 import ProfileEditorModal from './ProfileEditorModal'
-
-const TABS = [
-  { path: '/',            src: '/icons/live_feed.webp', label: 'Network'    },
-  { path: '/journal/me',  src: '/icons/journal.webp',   label: 'Journal', gated: true },
-  { path: '/register',    src: '/icons/add_node.webp',  label: 'Add a Node' },
-  { path: '/about',       src: '/icons/about.webp',     label: 'About'      },
-]
+import { NAV_ITEMS } from '../lib/navItems'
 
 // Collapses the signed-in account controls into a single avatar button that
 // opens a small menu — keeps the mobile top bar uncluttered. Closes on outside
 // click and whenever the route changes.
-function AccountMenu({ user, listener, signOut }) {
+export function AccountMenu({ user, listener, signOut }) {
   const [open, setOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const ref = useRef(null)
@@ -111,7 +105,7 @@ export default function Navbar() {
       </div>
 
       <div className="navbar-links">
-        {TABS.map(({ path, src, label, gated }) => (
+        {NAV_ITEMS.map(({ path, src, label, gated }) => (
           <Link
             key={path}
             to={path}

@@ -1,0 +1,50 @@
+/* v4 chrome. Every selector is scoped to a .v4- class so this file, bundled
+   for all visitors, cannot change a current-brand pixel. */
+.v4-nav {
+  background: var(--c-paper-forest);
+  color: var(--c-paper-bg);
+  font-family: var(--font-body);
+  padding: 10px 14px 0;
+  position: relative;
+  z-index: 40;
+}
+.v4-nav-top {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; flex-wrap: wrap;
+}
+.v4-nav-lockup { color: var(--c-paper-bg); text-decoration: none; display: block; }
+.v4-nav-actions { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.v4-listen-badge { display: inline-flex; }
+/* ListenButton sets the badge size inline (150-190px); the bar needs it compact. */
+.v4-listen-badge img { width: 52px !important; height: 52px !important; box-shadow: none !important; }
+.v4-nav-signin {
+  background: transparent; color: var(--c-paper-bg);
+  border: 1px solid var(--c-paper-rule); border-radius: 8px;
+  padding: 7px 14px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.v4-nav-links {
+  display: flex; gap: 4px; margin-top: 10px;
+  overflow-x: auto; scrollbar-width: none;
+}
+.v4-nav-links::-webkit-scrollbar { display: none; }
+.v4-nav-link {
+  flex: 0 0 auto; padding: 10px 12px; font-size: 14px; font-weight: 500;
+  color: var(--c-paper-rule); text-decoration: none;
+  border-bottom: 2px solid transparent; white-space: nowrap;
+}
+.v4-nav-link:hover { color: var(--c-paper-bg); }
+.v4-nav-link.v4-active { color: var(--c-paper-bg); border-bottom-color: var(--c-paper-rule); }
+
+.v4-preview-chip {
+  position: fixed; left: 10px; bottom: 10px; z-index: 1000;
+  background: var(--c-paper-forest); color: var(--c-paper-bg);
+  border: 1px solid var(--c-paper-forest-light); border-radius: 999px;
+  padding: 5px 12px; font-family: var(--font-body); font-size: 12px;
+}
+.v4-preview-chip a { color: var(--c-paper-bg); text-decoration: underline; }
+
+@media (min-width: 768px) {
+  .v4-nav { display: flex; align-items: center; gap: 24px; padding: 8px 24px 0; }
+  .v4-nav-top { flex: 1; flex-wrap: nowrap; }
+  .v4-nav-links { margin-top: 0; }
+}
