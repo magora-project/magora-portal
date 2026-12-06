@@ -5,8 +5,9 @@
   color: var(--c-paper-bg);
   font-family: var(--font-body);
   padding: 10px 14px 0;
-  position: relative;
-  z-index: 40;
+  /* No position or z-index here: a stacking context would trap the navbar's
+     non-portaled modals (ListenModal, ProfileEditorModal, zIndex 1000) below
+     Leaflet's panes (z-index 400+). The current .navbar sets neither. */
 }
 .v4-nav-top {
   display: flex; align-items: center; justify-content: space-between;
