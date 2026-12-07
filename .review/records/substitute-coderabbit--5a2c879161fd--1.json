@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "type": "substitute",
+  "slot": "substitute:coderabbit",
+  "input": {
+    "kind": "pr",
+    "identity": "5a2c879161fd2d739f48c38080b76052fa671275",
+    "mergeBase": "47cdd90090da1537540bf1048d2dd081346858e3",
+    "head": "f2ddc5d871bf7f3d685cf1e545d7fae6e5754383"
+  },
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "opus"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "P3",
+      "summary": "The active v4 nav link is shown only by the v4-active class. It sets no aria-current=\"page\", so screen readers cannot tell which tab is current.",
+      "file": "src/components/v4/NavbarV4.jsx",
+      "line": 12
+    },
+    {
+      "id": "F2",
+      "severity": "P3",
+      "summary": "The preview chip is fixed at the bottom left with z-index 1000, so on small screens it can sit over other bottom-anchored UI such as DonatePrompt or the map controls. It only shows to v4 opt-in visitors.",
+      "file": "src/components/v4/v4.css",
+      "line": 43
+    }
+  ],
+  "supersedes": null,
+  "createdAt": "2026-12-06T16:06:42.782Z"
+}

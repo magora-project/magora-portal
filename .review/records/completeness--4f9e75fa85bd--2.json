@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "type": "prepush",
+  "slot": "completeness",
+  "input": {
+    "kind": "pr",
+    "identity": "4f9e75fa85bd2044d78164a69d97b631dcdc45d4",
+    "mergeBase": "47cdd90090da1537540bf1048d2dd081346858e3",
+    "head": "8598e397a69082c4b292b9b5b8a453a3fc2c7ab8"
+  },
+  "reviewer": {
+    "vendor": "google",
+    "model": "gemini-3.1-pro-preview"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "fail",
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "P1",
+      "summary": "The plan explicitly required exporting the nav item list as NAV_ITEMS from Navbar.jsx with 'no other change', but the diff creates a new src/lib/navItems.js file instead.",
+      "file": "src/components/Navbar.jsx",
+      "line": 6,
+      "disposition": {
+        "kind": "reclassified-nit",
+        "reason": "Duplicate of justified conformance deviation D15: exporting an array from Navbar.jsx fires react-refresh/only-export-components (measured) and raises the lint ratchet; behaviour is identical."
+      }
+    }
+  ],
+  "supersedes": "completeness--4f9e75fa85bd--1",
+  "createdAt": "2026-12-06T00:51:35.126Z"
+}

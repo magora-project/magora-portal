@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "pr": 128,
+  "slots": [
+    {
+      "bot": "coderabbit",
+      "status": "substituted",
+      "by": "substitute-coderabbit--5a2c879161fd--1"
+    },
+    {
+      "bot": "codex",
+      "status": "covered",
+      "by": "codex-comment:7448829058@f2ddc5d871bf"
+    },
+    {
+      "bot": "gemini",
+      "status": "covered",
+      "by": "gemini-comment:7460138614"
+    }
+  ],
+  "findings": [
+    {
+      "id": "thread:PRRT_kwDOSsky087AN9id",
+      "source": "codex",
+      "severity": "P2",
+      "disposition": {
+        "kind": "fixed",
+        "commit": "9355e33fab193127b070124438a3327f4637e070"
+      }
+    },
+    {
+      "id": "gemini:7449553343:1",
+      "source": "gemini",
+      "severity": "P1",
+      "disposition": {
+        "kind": "fixed",
+        "commit": "33d60deb8caf830ac4cd024e7a41d1004c70492a"
+      }
+    }
+  ],
+  "reclassified": [],
+  "writtenAt": "2026-12-06T16:15:59.468Z"
+}
