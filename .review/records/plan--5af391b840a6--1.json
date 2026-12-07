@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "type": "plan",
+  "slot": "plan",
+  "input": {
+    "kind": "blob",
+    "identity": "5af391b840a690d232171cc9c7bd15bae115b218",
+    "path": "docs/superpowers/plans/2026-12-07-portal-v4-today.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "fail",
+  "findings": [
+    {
+      "id": "ref-1",
+      "severity": "P1",
+      "summary": "T7 line 201: untyped Files line \"- [ ] **Step 1: Write the test**, reading the `:root[data-brand=\\\"v4\\\"]` values from `tokens.css` with a local name-to-value parser like `tokens.test.mjs`'s `blockValues` (`definedTokens` returns names only), and computing the WCAG 2.x ratio:\"; write \"- existing|create|modify|delete|command: `value`\"",
+      "file": "docs/superpowers/plans/2026-12-07-portal-v4-today.md"
+    },
+    {
+      "id": "ref-2",
+      "severity": "P1",
+      "summary": "T7 line 202: untyped Files line \"- `poster ink on poster ground is at least 4.5`: `c-poster-ink` on `c-poster-ground`.\"; write \"- existing|create|modify|delete|command: `value`\"",
+      "file": "docs/superpowers/plans/2026-12-07-portal-v4-today.md"
+    },
+    {
+      "id": "ref-3",
+      "severity": "P1",
+      "summary": "T7 line 203: untyped Files line \"- `text on the reading ground is at least 4.5`: `c-forest-text` and `c-forest-text-sub` on `c-forest-bg`.\"; write \"- existing|create|modify|delete|command: `value`\"",
+      "file": "docs/superpowers/plans/2026-12-07-portal-v4-today.md"
+    },
+    {
+      "id": "ref-4",
+      "severity": "P1",
+      "summary": "T7 line 204: untyped Files line \"- `text on cards is at least 4.5`: `c-forest-text` and `c-forest-text-sub` on `c-forest-card`.\"; write \"- existing|create|modify|delete|command: `value`\"",
+      "file": "docs/superpowers/plans/2026-12-07-portal-v4-today.md"
+    },
+    {
+      "id": "ref-5",
+      "severity": "P1",
+      "summary": "T7 line 205: untyped Files line \"- `a link on cream is at least 4.5`: `c-forest-accent-light` on `c-forest-bg`.\"; write \"- existing|create|modify|delete|command: `value`\"",
+      "file": "docs/superpowers/plans/2026-12-07-portal-v4-today.md"
+    },
+    {
+      "id": "ref-6",
+      "severity": "P1",
+      "summary": "T7 line 206: untyped Files line \"- `the ratio helper matches known values`: black on white is 21, a colour on itself is 1.\"; write \"- existing|create|modify|delete|command: `value`\"",
+      "file": "docs/superpowers/plans/2026-12-07-portal-v4-today.md"
+    },
+    {
+      "id": "ref-7",
+      "severity": "P1",
+      "summary": "T7 line 207: untyped Files line \"- [ ] **Step 2: Run** it. Expected: PASS on the current v4 values. If a pair fails, stop and report it: a token value is a design decision, not the implementer's.\"; write \"- existing|create|modify|delete|command: `value`\"",
+      "file": "docs/superpowers/plans/2026-12-07-portal-v4-today.md"
+    },
+    {
+      "id": "ref-8",
+      "severity": "P1",
+      "summary": "T7 line 208: untyped Files line \"- [ ] **Step 3: Commit** (`test(brand): WCAG contrast for the v4 Today text pairs`).\"; write \"- existing|create|modify|delete|command: `value`\"",
+      "file": "docs/superpowers/plans/2026-12-07-portal-v4-today.md"
+    },
+    {
+      "id": "F1",
+      "severity": "P1",
+      "summary": "The hook moves fetchData and loading setters out of MapPage without returning a retry operation, leaving the retained render's existing Try again handler unable to execute.",
+      "file": "docs/superpowers/plans/2026-12-07-portal-v4-today.md",
+      "line": 131
+    },
+    {
+      "id": "F2",
+      "severity": "P2",
+      "summary": "Task 2 omits a modify target for src/pages/MapPage.jsx even though Step 3 requires changing its fetchData implementation, making its typed file scope incomplete.",
+      "file": "docs/superpowers/plans/2026-12-07-portal-v4-today.md",
+      "line": 75
+    },
+    {
+      "id": "F3",
+      "severity": "P2",
+      "summary": "The resolved RPC-error tests also pass when the implementation awaits the RPC, so they do not pin the explicitly promised fire-and-forget behavior; a pending RPC must still allow the insight function to resolve.",
+      "file": "docs/superpowers/plans/2026-12-07-portal-v4-today.md",
+      "line": 63
+    }
+  ],
+  "supersedes": null,
+  "rev": "02ec7af9738f8341d2c0b3a482fc602c4213cd0a",
+  "tasks": [
+    "T1",
+    "T2",
+    "T3",
+    "T4",
+    "T5",
+    "T6",
+    "T7",
+    "T8",
+    "T9"
+  ],
+  "createdAt": "2026-12-07T22:55:53.120Z"
+}
