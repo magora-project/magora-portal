@@ -15,7 +15,7 @@
 - Migration `supabase/migrations/20261206_mobile_detections_owner_writes.sql`; rollback `supabase/migrations/rollbacks/20261206_mobile_detections_owner_writes.rollback.sql`.
 - `revoke update on public.mobile_detections from authenticated, anon;` then `grant update (published) on public.mobile_detections to authenticated;`. Policy `update own detections` unchanged.
 - Policy `insert own detections` (to `authenticated`) checks `auth.uid() = user_id and status = 'pending' and species is null and insight is null and published = false`.
-- Trigger `zzz_gate_mobile_detection_range`: `before insert or update on public.mobile_detections for each row execute function public.gate_mobile_detection_range()`. The function is unchanged.
+- Trigger `zzz_gate_mobile_detection_range`: `before insert or update on public.mobile_detections for each row execute function public.gate_mobile_detection_range()`. Task 1 leaves the function unchanged; Task 3 replaces it as below.
 - View `public_mobile_detections`: the `20260720_range_validity_gate.sql` §7 definition with only `tz_offset` changed to the nested `case` of spec §3.4 (regex `'^-?[0-9]{1,4}$'`, then `between -840 and 720`, else null). Columns, order, types, `security_invoker = false`, `where`, and `grant select ... to anon, authenticated` unchanged.
 - The rollback restores the pre-migration state exactly (spec §3.5), changes no data, and carries the manual-apply header the existing rollbacks carry.
 - The itest changes nothing that survives it: everything runs in one transaction that ends in `ROLLBACK`, on success or failure.
