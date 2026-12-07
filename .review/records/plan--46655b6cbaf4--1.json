@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "type": "plan",
+  "slot": "plan",
+  "input": {
+    "kind": "blob",
+    "identity": "46655b6cbaf416e600d43bf1ad0c8ba15e55277a",
+    "path": "docs/superpowers/plans/2026-12-06-mobile-detections-owner-writes.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "fail",
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "P1",
+      "summary": "Species B needs a nonempty ebird_code: the replayed 20260722_range_gate_precision.sql makes is_plausible return null for an absent allowlist species without one, so the prescribed fixture reads unchecked and the quarantine assertions in Tasks 1 and 3 cannot pass.",
+      "file": "docs/superpowers/plans/2026-12-06-mobile-detections-owner-writes.md",
+      "line": 58
+    }
+  ],
+  "supersedes": "plan--94c94e113ec6--1",
+  "rev": "016ccf75a82cff891b0c1d6b8d2a3d2429f11ec7",
+  "tasks": [
+    "T1",
+    "T3"
+  ],
+  "createdAt": "2026-12-07T15:52:55.154Z"
+}

@@ -55,7 +55,7 @@
 
 Each check runs under `savepoint s` / `rollback to savepoint s` so an expected error does not abort the transaction. Acting as a role: `set local role authenticated` (or `service_role`) and `select set_config('request.jwt.claims', json_build_object('sub', <uid>, 'role', <role>)::text, true)`; `reset role` after. Fixtures, as `postgres` after the migrations:
 - Two `auth.users` rows (`id`, `email`): owner `O` and other user `X`.
-- Species `A` (allowed) and `B` (implausible) in `public.species` (`common_name`, `scientific_name`).
+- Species `A` (allowed) and `B` (implausible) in `public.species` (`common_name`, `scientific_name`, and a non-empty `ebird_code`: `is_plausible` from `20260722_range_gate_precision.sql` returns null, so `unchecked`, for a species without one).
 - `replace_range_cell(range_cell_key(32.2, -110.9), 0::smallint, array[A], 'itest')`.
 - Rows owned by `O` at lat 32.2, lon -110.9: `Q`, complete, `species = [B]`, so quarantined, `published = false`; `P`, pending, no species.
 
