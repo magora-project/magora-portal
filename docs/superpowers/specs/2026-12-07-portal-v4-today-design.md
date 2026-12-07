@@ -6,7 +6,7 @@
   `mapSections.js` is reused instead of a new merge function, and its real failure behaviour is stated
   (§4.5); the feed derivation moves into `buildFeedItems`; plain modules take `minConfidence` as an
   argument; screenshot widths are the harness's 375 and 1280; the quiet day is tested through `todayView`
-  instead of a new harness state; and accessibility is a contrast unit test plus a manual Lighthouse
+  instead of a new harness state; new tokens are defined in both blocks (§4.2); and accessibility is a contrast unit test plus a manual Lighthouse
   audit, instead of axe.
 - **Lane:** Specced. Depth: `standard` for both PRs (no migration, no `api/` change, no control file).
 - **Parent:** `docs/superpowers/specs/2026-11-21-portal-v4-foundation-design.md` (§7 page specs). This is
@@ -108,9 +108,23 @@ file is a reference, not copied code.
 
 **Fonts and tokens.** Newsreader Italic and DM Mono (both OFL, Google Fonts) are self-hosted as `woff2`
 under `public/fonts/v4/` and recorded in its `SOURCES.md`, loaded by `@font-face` referenced only from v4
-rules, as Epilogue is. The v4 token block gains `--font-voice` (Newsreader Italic) and `--font-mono`
-(DM Mono). The `:root` block does not: the test "v4 sets every :root colour token" requires only that
-v4 covers `:root`, and these names are read only from v4 rules. `--font-voice` is used only for a stored insight's line (§4.3); nothing else is set in it.
+rules, as Epilogue is.
+
+New tokens go in **both** blocks, because `src/lib/tokens.test.mjs` requires every referenced token to be
+defined in `:root`, and v4 to set every `:root` colour token:
+
+- `--font-voice`: v4 `'Newsreader', serif` (italic face); `:root` `'DM Sans', sans-serif` (the current
+  body family).
+- `--font-mono`: v4 `'DM Mono', monospace`; `:root` `monospace`.
+- Poster colours, named by role: `--c-poster-ground` (v4 olive `#494E3A`), `--c-poster-ray` (v4 sand
+  `#D1D1A7`), `--c-poster-ink` (v4 cream `#F3EFE4`), `--c-poster-edge` (v4 black `#000000`), and
+  `--c-live-dot` (v4 vermilion `#E0502A`). All are in the test's v4 palette. Their `:root` values reuse
+  current values of the same role (`--c-forest-bg`, `--c-forest-border`, `--c-forest-text`, black, and
+  `--c-forest-accent`'s value). No current page references them.
+
+The test "the font tokens hold the current families" changes from three names to these five, and asserts
+both new `:root` values; the v4 test asserts both v4 values. `--font-voice` is used only for a stored
+insight's line (§4.3); nothing else is set in it.
 
 ### 4.3 Data: `src/lib/useTodayFeed.js`
 
