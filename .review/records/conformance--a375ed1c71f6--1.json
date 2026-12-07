@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "type": "conformance",
+  "slot": "conformance",
+  "input": {
+    "kind": "pr",
+    "identity": "a375ed1c71f6f16e391da511a65ce45c9dc731cc",
+    "mergeBase": "016ccf75a82cff891b0c1d6b8d2a3d2429f11ec7",
+    "head": "e22c14ab4d759ba7cc3912c1b44e7170c318ecc0"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [],
+  "supersedes": null,
+  "conformance": {
+    "tasks": [
+      "T1"
+    ],
+    "deviations": [],
+    "commands": [
+      {
+        "cmd": "npm run check:migrations",
+        "exit": 0
+      },
+      {
+        "cmd": "npm test",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run test:db",
+        "exit": 0
+      }
+    ],
+    "plan": {
+      "path": "docs/superpowers/plans/2026-12-06-mobile-detections-owner-writes.md",
+      "blob": "94c94e113ec6d08be6b311b4f7469ee05bd57eec"
+    }
+  },
+  "createdAt": "2026-12-07T08:13:37.707Z"
+}
