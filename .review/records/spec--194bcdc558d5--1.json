@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "type": "spec",
+  "slot": "spec",
+  "input": {
+    "kind": "blob",
+    "identity": "194bcdc558d54f50f7dff8f77d0b86ca206da6cd",
+    "path": "docs/superpowers/specs/2026-12-06-mobile-detections-owner-writes-design.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [],
+  "supersedes": "spec--9e92fdf47a4c--1",
+  "createdAt": "2026-12-07T15:51:44.365Z"
+}
