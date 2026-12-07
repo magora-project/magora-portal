@@ -122,13 +122,17 @@ settling (#64) and 30-second polling exactly. The ACI read stays in `MapPage`, t
   `MIN_CONFIDENCE`, not quarantined); `today` (species since local midnight); `public_mobile_detections`
   (50); `public_listen_sessions` (50); signed in: `journal_follows`, `listener_follows`,
   `listeners.handle`; queued Listens via `subscribeQueuedListens`; Wikipedia summaries.
-- **`today` pagination.** The `today` read now uses keyset pagination, not offsets. Each poll captures
-  `readAt = now` once. Every page has the same filters plus `detected_at >= todayStart` and
-  `detected_at < readAt`, ordered by `id`, `.limit(1000)`, and after the first page `id > lastId`. It stops
-  at a page shorter than 1,000. Rows inserted during the read fall outside `readAt`, and a deleted row
-  cannot shift a later page, because no page depends on an offset. It is capped at 20 pages; past the cap
-  it throws, and the section shows its error state rather than a short count. This replaces a read that
-  PostgREST silently caps at 1,000 rows.
+- **`today` pagination.** The `today` read now uses keyset pagination, not offsets. Every page has the
+  same filters (`detected_at >= todayStart`, confidence, range gate), ordered by `id`, `.limit(1000)`, and
+  after the first page `id > lastId`. It stops at a page shorter than 1,000. It is capped at 20 pages;
+  past the cap it throws, and the section shows its error state rather than a short count. This replaces
+  a read that PostgREST silently caps at 1,000 rows.
+- **The count is live, not a snapshot.** A row present for the whole read is counted exactly once: no
+  page depends on an offset, so a deletion cannot shift a row across a page boundary. A row inserted or
+  deleted during the read may or may not be counted (`detected_at` is node-supplied, so no time bound
+  can exclude late uploads, and the browser's clock is not the server's). The next poll, 30 seconds
+  later, includes it. The gloss and the cards' per-species counts are labelled as today's counts, not
+  promised as exact at one instant.
 
 **Selectors** (`src/lib/todaySelectors.js`, pure):
 
@@ -204,8 +208,9 @@ ACI list, Pipeline and Commons; any server-side generation of voice lines.
     text; true only for no stored text and no state, or an error state (retry). The v4 click handler is
     tested as `onInsightClick(item, state, request)`, a plain function: with stored text it calls the fake
     `request` zero times; without, once.
-  - `readTodaySpecies` against a fake client: every page carries the same `readAt` bound and `id >
-    lastId` from the previous page; it stops at a short page; passing the cap throws.
+  - `readTodaySpecies` against a fake client: every page carries the same filters and `id > lastId` from
+    the previous page, and no page uses an offset; a row deleted from the fake between pages does not
+    cause a later row to be skipped; it stops at a short page; passing the cap throws.
   - `mergeSections`: a failed section keeps its previous data; a settled one replaces it.
   - `todaySelectors`: newest per node, today only, at most three; a node whose newest row is hidden shows
     its newest visible row, and a node with only hidden rows is skipped; `voiceLine` both branches;
