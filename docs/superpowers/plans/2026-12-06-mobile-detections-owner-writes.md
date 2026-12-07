@@ -19,6 +19,9 @@
 - View `public_mobile_detections`: the `20260720_range_validity_gate.sql` §7 definition with only `tz_offset` changed to the nested `case` of spec §3.4 (regex `'^-?[0-9]{1,4}$'`, then `between -840 and 720`, else null). Columns, order, types, `security_invoker = false`, `where`, and `grant select ... to anon, authenticated` unchanged.
 - The rollback restores the pre-migration state exactly (spec §3.5), changes no data, and carries the manual-apply header the existing rollbacks carry.
 - The itest changes nothing that survives it: everything runs in one transaction that ends in `ROLLBACK`, on success or failure.
+- (Task 3) Helper `public.species_name_key(p text) returns text language sql immutable set search_path = ''`, body `select lower(regexp_replace(p, '^[[:space:]]+|[[:space:]]+$', '', 'g'))` (spec §3.3.1). No grant or revoke on it.
+- (Task 3) `create or replace function public.gate_mobile_detection_range()`: the `20260720_range_validity_gate.sql` body (lines 240-274) with only three changes: the primary is selected `from jsonb_array_elements(coalesce(NEW.species, '[]'::jsonb)) with ordinality as e(elem, ord)` ordered by `coalesce((elem->>'confidence')::numeric, 0) desc, ord asc limit 1`; the scientific lookup is `where public.species_name_key(scientific_name) = public.species_name_key(v_primary->>'scientific_name') order by id limit 1`; the common lookup likewise with `common_name`. Signature, `returns trigger`, `language plpgsql`, `security definer`, `set search_path = public`, the `is_plausible`/`range_status_of`/`range_checked_at` lines and `return NEW` unchanged. It goes in the same migration file, before the trigger recreate.
+- (Task 3) The rollback re-creates the function with the exact `20260720` body, then `drop function public.species_name_key(text);`, both before its view section.
 
 ## Review Focus
 
@@ -76,6 +79,36 @@ Error classes: a privilege denial is SQLSTATE `42501` with a message starting `p
 - [ ] **Step 4: Write the rollback** `supabase/migrations/rollbacks/20261206_mobile_detections_owner_writes.rollback.sql`: `grant update on public.mobile_detections to authenticated, anon`; the policy as `auth.uid() = user_id` only; the trigger with `update of species, lat, lon`; the view with `(m.device_info ->> 'tz_offset')::integer as tz_offset`. Header as `rollbacks/20261106_claim_node_insights_skip_quarantined.rollback.sql`.
 - [ ] **Step 5: Run it** (`npm run test:db -- --only owner-writes`). Expected: PASS, every check. Then `npm run test:db` (all itests, to show the stack is left as found), `npm run check:migrations` and `npm test`. Expected: each exits 0.
 - [ ] **Step 6: Commit** (`fix(db): owner writes on mobile_detections and a safe public tz_offset`).
+
+### Task 3: The gate resolves species as the backfill does
+
+Added 2026-12-07 for the CodeRabbit finding on #133 (spec §3.3.1). Task 1 is committed; this task changes the same three files in a new commit.
+
+**Files:**
+- existing: `supabase/migrations/20260720_range_validity_gate.sql` (`gate_mobile_detection_range`, lines 240-274)
+- existing: `scripts/range-backfill.mjs` (`norm`, `backfillMobile`)
+- modify: `supabase/migrations/20261206_mobile_detections_owner_writes.sql`
+- modify: `supabase/migrations/rollbacks/20261206_mobile_detections_owner_writes.rollback.sql`
+- modify: `scripts/db/mobile-detections-owner-writes.itest.mjs`
+- command: `npm run check:migrations`
+- command: `npm test`
+- command: `npm run test:db`
+
+**Interfaces:**
+- Consumes: the Task 1 itest's fixtures (`O`, species `A` allowed and `B` implausible, the cell at 32.2, -110.9) and its savepoint/role helpers.
+- Produces: `public.species_name_key(text) -> text`.
+
+- [ ] **Step 1: Add the failing checks** to the itest, before `rollback restores old behaviour`. Rows as `postgres` unless stated, at lat 32.2, lon -110.9, owned by `O`:
+  - `case-mismatched scientific name quarantines`: insert a pending row with `species = [{scientific_name: '  ' || upper(B.scientific_name) || '  ', common_name: 'zz-nomatch', confidence: 0.9}]`; its `range_status` is `quarantined`. Then as `O`, publish it; it stays `quarantined` and is absent from `public_mobile_detections` (after setting `status = 'complete'` as `postgres` first, so only the range gate can hide it).
+  - `case-mismatched common name quarantines`: the same with `scientific_name: 'zz-nomatch'` and the common name `'  ' || upper(B.common_name) || '  '`.
+  - `tie picks the first element`: two rows, each with two elements of `confidence: 0.5`: `[B, A]` reads `quarantined`; `[A, B]` reads `plausible`.
+  - `species_name_key(null) is null`, and `species_name_key(E'\t Foo Bar \n') = 'foo bar'`.
+  - Extend `rollback restores old behaviour`: after the rollback, a row inserted with the case-mismatched scientific name of `B` reads `unchecked`, and `to_regprocedure('public.species_name_key(text)')` is null.
+- [ ] **Step 2: Run it** (`npm run test:db -- --only owner-writes`). Expected: FAIL on the new checks except `[A, B]` (and that one may pass by chance on the old ordering: say so if it does). `species_name_key` checks fail because the function does not exist.
+- [ ] **Step 3: Migration**: add the helper and the function replacement per Global Constraints, before the trigger section; extend the header list with a fifth item naming spec §3.3.1.
+- [ ] **Step 4: Rollback**: add the `20260720` function body and the `drop function`, per Global Constraints; extend its header sentence.
+- [ ] **Step 5: Run it** (`npm run test:db -- --only owner-writes`). Expected: PASS, every check. Then `npm run test:db`, `npm run check:migrations`, `npm test` and `npm run lint:ratchet`. Expected: each exits 0.
+- [ ] **Step 6: Commit** (`fix(db): the range gate resolves species as the backfill does`).
 
 ### Task 2 (operator): Apply to production
 
