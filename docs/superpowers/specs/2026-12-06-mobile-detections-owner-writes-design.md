@@ -5,6 +5,9 @@
 - **Lane:** Specced. Depth `subtle-correctness` (it adds a migration).
 - **Source:** two schema findings raised on magora-project/magora-field-app#1, whose
   `supabase/contract-schema.sql` copies this repo's schema at the field app's portal pin.
+- **Amended** 2026-12-07 (§3.3.1, §3.5, §5 items 7-10): a CodeRabbit finding on
+  magora-project/magora-portal#133 showed the gate and `scripts/range-backfill.mjs` resolve species
+  differently, which the every-write trigger makes visible on publish. David chose to fix it here.
 
 This document specifies; it implements nothing.
 
@@ -93,14 +96,57 @@ create trigger zzz_gate_mobile_detection_range
   for each row execute function public.gate_mobile_detection_range();
 ```
 
-The function is unchanged. `range_status` and `range_checked_at` are then recomputed from the row's
-data on every write, by any role. Accepted consequences:
+`range_status` and `range_checked_at` are then recomputed from the row's data on every write, by any
+role. Accepted consequences:
 
 - Publishing re-checks the row against the allowlist as it stands at publish time. A row whose cell
   was rebuilt since capture can change status when published.
 - `range_checked_at` moves on every update, including `set_detection_insight` and the worker's writes.
-- A hand-set `range_status` from any role no longer sticks. Nothing in the tree relies on one:
-  `scripts/range-backfill.mjs` writes the value the gate computes.
+- A hand-set `range_status` from any role no longer sticks, including the one
+  `scripts/range-backfill.mjs` PATCHes. The backfill computes the status itself, so it must resolve
+  species the way the gate does; §3.3.1 makes the gate match it.
+- An error raised inside the gate now fails any update of the row, including a publish. The gate
+  casts `confidence` to `numeric`; the inference worker writes it as a JSON number, so no row in the
+  tree carries a non-numeric one.
+
+#### 3.3.1 The gate resolves species as the backfill does
+
+Before this change, the backfill's result held because a publish never re-ran the gate. Now it
+does, so the two must agree. They disagree today in two ways:
+
+1. **Name matching.** The gate matches `scientific_name`, then `common_name`, exactly.
+   `scripts/range-backfill.mjs` matches both after `trim()` and lower-casing. A detection whose name
+   differs from `public.species` only by case or surrounding whitespace is quarantined by the
+   backfill, and would read `unchecked` (and so become public) when its owner publishes it.
+2. **Ties for the primary species.** The gate orders by `confidence` descending with no tiebreak, so
+   among equal confidences it may pick any element. The backfill picks the first in array order.
+
+`create or replace function public.gate_mobile_detection_range()`: the `20260720_range_validity_gate.sql`
+body with only these changes (same signature, `security definer`, `set search_path = public`):
+
+- The primary element is selected `with ordinality` and ordered by
+  `coalesce((elem->>'confidence')::numeric, 0) desc, <ordinality> asc`: the first of the highest.
+- Each lookup compares `public.species_name_key(<column>) = public.species_name_key(<payload name>)`,
+  scientific name first, then common name as now, each `order by id limit 1`.
+- A new helper:
+
+```sql
+create or replace function public.species_name_key(p text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$ select lower(regexp_replace(p, '^[[:space:]]+|[[:space:]]+$', '', 'g')) $$;
+```
+
+  It returns null for null input, so a missing name still matches nothing. It is a pure function
+  over its argument, so `anon` and `authenticated` keep the default execute grant.
+
+Accepted limits: JavaScript's `trim()` also strips some non-ASCII spaces (U+00A0, U+FEFF and the
+line separators) that `[[:space:]]` may not, and `toLowerCase()` and `lower()` can differ outside
+ASCII; species names are ASCII. Two species rows whose keys collide resolve to the lowest `id` here
+and to the last-fetched row in the backfill. The lookups no longer use an index on `public.species`;
+the table is small and the trigger runs once per row written.
 
 ### 3.4 Public view: a valid `tz_offset` or null
 
@@ -130,7 +176,9 @@ unchanged.
 The rollback restores the state before this migration: `grant update on public.mobile_detections to
 authenticated, anon` (the table-wide grant, which also covers `published`); policy
 `insert own detections` with `auth.uid() = user_id` only; the trigger with
-`update of species, lat, lon`; and the view with the plain `::integer` cast. It changes no data. It
+`update of species, lat, lon`; the `20260720_range_validity_gate.sql` body of
+`gate_mobile_detection_range`, then `drop function public.species_name_key(text)`; and the view with
+the plain `::integer` cast. It changes no data. It
 carries the header the existing rollbacks carry (manual apply, write-only).
 
 ## 4. Expand and contract
@@ -158,8 +206,15 @@ cell that the gate quarantines, and one it passes. Each check acts as `authentic
 6. Complete, published rows with `device_info` `{"tz_offset": "abc"}`, `"1.5"`, `"9999"`,
    `"99999999999"`, `{}` and `null` read back from the view with `tz_offset` null; `"-420"` reads -420,
    and the numeric json `420` reads 420. A select of the whole view does not error.
-7. Applying the rollback then restores the old behaviour for checks 1, 2 and 6 (owner update of
-   `range_status` succeeds; `"abc"` breaks the view), proving the tests can fail.
+7. Applying the rollback then restores the old behaviour for checks 1, 2, 6 and 8 (owner update of
+   `range_status` succeeds; `"abc"` breaks the view; a case-mismatched name reads `unchecked`),
+   proving the tests can fail.
+8. A row whose primary species names the implausible species with different case and surrounding
+   spaces (`"  B-SCI  "` for `B-sci`) is quarantined on insert, and stays quarantined and absent from
+   the view after its owner publishes it. Likewise for a common name that matches only that way.
+9. With two elements of equal top confidence, the first in array order is the primary: an implausible
+   species first quarantines the row, a plausible one first does not.
+10. `species_name_key(null)` is null.
 
 The itest must leave the stack as it found it (the `run-itests.mjs` contract), so it removes what it
 applied before it exits, whatever the outcome; the plan says how. `npm run check:migrations` must
