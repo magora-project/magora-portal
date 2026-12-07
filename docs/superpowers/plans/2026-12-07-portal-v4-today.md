@@ -62,6 +62,7 @@
   - `sessionInsight uses started_at and the viewer tz_offset`: `detected_at` is `s.started_at`, `tz_offset` is `viewerTzOffset` even when `s.tz_offset` is set; rpc `set_session_insight` with `{ session_id: s.id, insight_text }`.
   - `a non-OK response throws and writes nothing` (each of the three): rejects, rpc call count 0.
   - `an RPC error still resolves the text` (each of the three): rpc resolves `{ error: new Error('x') }`; resolves `'T'`.
+  - `a pending RPC does not hold the text` (each of the three): rpc returns a thenable that never settles; the function still resolves `'T'` (race it against a 50 ms timer that fails the test), so an awaited RPC fails this test.
 - [ ] **Step 2: Run** `node src/lib/insightWrites.test.mjs`. Expected: FAIL (module not found).
 - [ ] **Step 3: Implement** the three functions. Then make `MapPage.requestInsight`, `useEcosystemInsight` and `useSessionInsight` keep their loading/text/error state and call them with `{ fetch: window.fetch.bind(window), supabase, minConfidence: MIN_CONFIDENCE, viewerTzOffset: new Date().getTimezoneOffset() }` (the offset read at click time, as now).
 - [ ] **Step 4: Run** the test, `npm test`, `npm run lint:ratchet`. Expected: PASS. Then `current-brand check t1`. Expected: 32 `ok`.
@@ -72,6 +73,7 @@
 **Files:**
 - modify: `src/lib/mapSections.js`
 - modify: `src/lib/mapSections.test.mjs`
+- modify: `src/pages/MapPage.jsx` (`fetchData` calls `todayQueries`)
 - command: `node src/lib/mapSections.test.mjs`
 
 **Interfaces:**
@@ -128,7 +130,7 @@
 
 **Interfaces:**
 - Consumes: Tasks 1–3; `createMapSectionLoader`, `nextNodes`, `nodeCountForTabs`, `showFeedTabs`; `subscribeQueuedListens`; `useAuth`.
-- Produces: `useTodayFeed({ withAci = false } = {}) -> { nodes, nodeById, detections, aciLogs, todaySpecies, wikiData, loading, error, partialFeedError, showTabs, tab, setTab, feed: { items, mobileFeed, sessionFeed }, nodeInsights, requestNodeInsight, mobileInsight, sessionInsight }`. `aciLogs` stays `[]` and the `aci` query is not sent unless `withAci`; `MapPage` passes `true`. `mobileInsight` and `sessionInsight` are the `{ insights, requestInsight }` objects from the Task 1 hooks.
+- Produces: `useTodayFeed({ withAci = false } = {}) -> { nodes, nodeById, detections, aciLogs, todaySpecies, wikiData, loading, error, partialFeedError, showTabs, tab, setTab, feed: { items, mobileFeed, sessionFeed }, nodeInsights, requestNodeInsight, mobileInsight, sessionInsight, retry }`. `retry()` does what `MapPage`'s "Try again" button does today: `setLoading(true)`, then one immediate fetch. The button calls `retry`. `aciLogs` stays `[]` and the `aci` query is not sent unless `withAci`; `MapPage` passes `true`. `mobileInsight` and `sessionInsight` are the `{ insights, requestInsight }` objects from the Task 1 hooks.
 
 - [ ] **Step 1: Move** `MapPage`'s state, effects (follows, listener follows, queued Listens, Wikipedia), loader, `fetchData` and 30-second interval into the hook. The loader is created once with `useState(() => createMapSectionLoader(...))`, as now. With `withAci` false, the queries map gives `aci` a function resolving `{ data: [], error: null }`, so `MAP_SECTIONS` stays complete for the loader.
 - [ ] **Step 2: Make `MapPage` call** `useTodayFeed({ withAci: true })` and keep only its render (and `mapPoints`, `mappableNodes`, `activeNodes`, `isRecentNode`, `latestAci`).
@@ -197,6 +199,10 @@
 - existing: `src/styles/tokens.css`
 - create: `src/lib/contrast.test.mjs`
 - command: `node src/lib/contrast.test.mjs`
+
+**Interfaces:**
+- Consumes: the Task 5 tokens.
+- Produces: nothing later tasks use.
 
 - [ ] **Step 1: Write the test**, reading the `:root[data-brand="v4"]` values from `tokens.css` with a local name-to-value parser like `tokens.test.mjs`'s `blockValues` (`definedTokens` returns names only), and computing the WCAG 2.x ratio:
   - `poster ink on poster ground is at least 4.5`: `c-poster-ink` on `c-poster-ground`.
