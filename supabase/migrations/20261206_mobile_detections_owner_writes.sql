@@ -8,6 +8,9 @@
 --      range_checked_at are always recomputed from the row's data.
 --   4. public_mobile_detections reads tz_offset as a valid minutes offset or null; a bad value
 --      no longer fails the whole view.
+--   5. The range gate resolves the primary species as scripts/range-backfill.mjs does: names
+--      compared trimmed and lowercased (new helper species_name_key), the first element winning
+--      a confidence tie (spec §3.3.1).
 --
 -- No transaction control: the applier wraps this file in one.
 -- WRITE-ONLY migration: reviewed and applied manually. Do not auto-apply.
@@ -28,7 +31,53 @@ create policy "insert own detections" on public.mobile_detections
     and published = false
   );
 
--- 3. Range gate on every write (the function is unchanged).
+-- 3. Range gate on every write. The function first matches the backfill (spec §3.3.1): the helper
+-- below, then the 20260720 body with only the ordinality tiebreak and the two name lookups changed.
+create or replace function public.species_name_key(p text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$ select lower(regexp_replace(p, '^[[:space:]]+|[[:space:]]+$', '', 'g')) $$;
+
+create or replace function public.gate_mobile_detection_range()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_primary jsonb;
+  v_species_id uuid;
+  v_plausible boolean;
+begin
+  -- Highest-confidence element of the species array (worker sorts desc, but don't assume).
+  select elem
+    into v_primary
+  from jsonb_array_elements(coalesce(NEW.species, '[]'::jsonb)) with ordinality as e(elem, ord)
+  order by coalesce((elem->>'confidence')::numeric, 0) desc, ord asc
+  limit 1;
+
+  if v_primary is not null then
+    select id into v_species_id from public.species
+     where public.species_name_key(scientific_name) = public.species_name_key(v_primary->>'scientific_name')
+     order by id
+     limit 1;
+    if v_species_id is null then
+      select id into v_species_id from public.species
+       where public.species_name_key(common_name) = public.species_name_key(v_primary->>'common_name')
+       order by id
+       limit 1;
+    end if;
+  end if;
+
+  v_plausible := is_plausible(v_species_id, NEW.lat, NEW.lon, range_week(NEW.detected_at)::int);
+  NEW.range_status := range_status_of(v_plausible);
+  NEW.range_checked_at := now();
+  return NEW;
+end;
+$$;
+
 drop trigger if exists zzz_gate_mobile_detection_range on public.mobile_detections;
 create trigger zzz_gate_mobile_detection_range
   before insert or update on public.mobile_detections

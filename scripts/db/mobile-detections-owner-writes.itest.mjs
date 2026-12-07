@@ -185,6 +185,41 @@ try {
     ok('tz_offset: every row evaluates', !r.err && r.res.rowCount >= tzRows.length, detail(r))
   })
 
+  // Species resolution matches scripts/range-backfill.mjs (spec §3.3.1).
+  const insertSpecies = async (arr) => {
+    const id = randomUUID()
+    await q(`insert into public.mobile_detections (id, user_id, lat, lon, status, species, published) values ($1, $2, $3, $4, 'pending', $5::jsonb, false)`, [id, O, LAT, LON, JSON.stringify(arr)])
+    return id
+  }
+  const BSCI = 'Itestus implausibilis', BCOM = 'Itest Implausible'
+  for (const [name, el] of [
+    ['case-mismatched scientific name quarantines', { scientific_name: `  ${BSCI.toUpperCase()}  `, common_name: 'zz-nomatch', confidence: 0.9 }],
+    ['case-mismatched common name quarantines', { scientific_name: 'zz-nomatch', common_name: `  ${BCOM.toUpperCase()}  `, confidence: 0.9 }],
+  ]) {
+    await check(name, async () => {
+      const id = await insertSpecies([el])
+      ok(`${name}: pending row is quarantined`, (await rowOf(id)).range_status === 'quarantined', (await rowOf(id)).range_status)
+      await q(`update public.mobile_detections set status = 'complete' where id = $1`, [id])
+      const r = await asRole('authenticated', O, () => attempt(`update public.mobile_detections set published = true where id = $1`, [id]))
+      ok(`${name}: owner publishes`, !r.err && r.res.rowCount === 1, detail(r))
+      const row = await rowOf(id)
+      ok(`${name}: stays quarantined`, row.published === true && row.range_status === 'quarantined', `${row.published} ${row.range_status}`)
+      ok(`${name}: absent from public view`, (await q(`select 1 from public.public_mobile_detections where id = $1`, [id])).rowCount === 0)
+    })
+  }
+  await check('tie picks the first element', async () => {
+    const eb = { scientific_name: BSCI, common_name: BCOM, confidence: 0.5 }
+    const ea = { scientific_name: 'Itestus allowedus', common_name: 'Itest Allowed', confidence: 0.5 }
+    const ba = await insertSpecies([eb, ea])
+    const ab = await insertSpecies([ea, eb])
+    ok('tie [B, A] reads quarantined', (await rowOf(ba)).range_status === 'quarantined', (await rowOf(ba)).range_status)
+    ok('tie [A, B] reads plausible', (await rowOf(ab)).range_status === 'plausible', (await rowOf(ab)).range_status)
+  })
+  await check('species_name_key', async () => {
+    ok('species_name_key(null) is null', (await one(`select public.species_name_key(null) as v`)).v === null)
+    ok('species_name_key trims and lowercases', (await one(`select public.species_name_key(E'\\t Foo Bar \\n') as v`)).v === 'foo bar')
+  })
+
   // Last: the rollback's changes are rolled back with the rest.
   await check('rollback restores old behaviour', async () => {
     let sql
@@ -199,6 +234,9 @@ try {
     await insertTz('abc', '{"tz_offset":"abc"}')
     const c = await attempt('select tz_offset from public.public_mobile_detections')
     ok('rollback: view fails on a bad tz_offset with 22P02', c.err?.code === '22P02', detail(c))
+    const mm = await insertSpecies([{ scientific_name: `  ${BSCI.toUpperCase()}  `, common_name: 'zz-nomatch', confidence: 0.9 }])
+    ok('rollback: case-mismatched name reads unchecked', (await rowOf(mm)).range_status === 'unchecked', (await rowOf(mm)).range_status)
+    ok('rollback: species_name_key is gone', (await one(`select to_regprocedure('public.species_name_key(text)') as v`)).v === null)
   })
 } catch (e) {
   fail++
