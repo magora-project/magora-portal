@@ -2,6 +2,12 @@
 
 - **Date:** 2026-12-07
 - **Status:** draft. This writes up the design David approved in the 2026-12-06/07 sessions, for review.
+  Amended 2026-12-07 during planning, against `origin/main` 02ec7af: the shared section loader in
+  `mapSections.js` is reused instead of a new merge function, and its real failure behaviour is stated
+  (§4.5); the feed derivation moves into `buildFeedItems`; plain modules take `minConfidence` as an
+  argument; screenshot widths are the harness's 375 and 1280; the quiet day is tested through `todayView`
+  instead of a new harness state; and accessibility is a contrast unit test plus a manual Lighthouse
+  audit, instead of axe.
 - **Lane:** Specced. Depth: `standard` for both PRs (no migration, no `api/` change, no control file).
 - **Parent:** `docs/superpowers/specs/2026-11-21-portal-v4-foundation-design.md` (§7 page specs). This is
   the first page spec. The foundation's switch, `BrandPage`, `token()`, no-hex guard and screenshot harness
@@ -108,9 +114,25 @@ v4 covers `:root`, and these names are read only from v4 rules. `--font-voice` i
 
 ### 4.3 Data: `src/lib/useTodayFeed.js`
 
-The hook is a thin React wrapper. Its testable parts are plain functions beside it: `todayQueries(supabase,
-todayStart)` builds the section queries, `readTodaySpecies(supabase, todayStart)` does the paginated read,
-and `mergeSections(prev, settled)` applies one poll's results, keeping a failed section's previous data.
+The hook is a thin React wrapper. Its testable parts are plain functions:
+
+- It reuses the existing section loader in `src/lib/mapSections.js` unchanged (`createMapSectionLoader`,
+  `nextNodes`, `nodeCountForTabs`, `showFeedTabs`), so the per-section settling and the
+  stale-result rule (#59, #64) stay exactly as they are.
+- `todayQueries(supabase, todayStart)` (new, in `mapSections.js`) builds the section query map that
+  `MapPage`'s `fetchData` builds inline today, with `today` replaced by `readTodaySpecies`.
+- `readTodaySpecies(supabase, todayStart, minConfidence)` (new, in `mapSections.js`) does the paginated
+  read below and resolves to `{ data, error }`, as every section query does.
+- `buildFeedItems({ detections, mobile, sessions, queued, tab, followedNodeIds, followedHandles,
+  minConfidence })` (new, `src/lib/feedItems.js`, pure) moves `MapPage`'s render-time feed derivation out
+  unchanged: the following filter, the per-species dedupe with `isHiddenSpecies`, the confident non-hidden
+  Listen and session filters, the queued items, and the newest-first sort. It returns the same `{ type,
+  ts, key, d | m | s | item }` items. Both pages render from it.
+
+Plain modules take `minConfidence` (and clients) as arguments rather than importing `src/lib/supabase.js`,
+because that module creates the client from `import.meta.env` at import time and cannot load under
+`node:test`. The hook passes `MIN_CONFIDENCE`.
+
 The hook returns what `MapPage` reads today: nodes, detections, today's species, mobile detections, sessions, queued Listens, follows (signed
 in), Wikipedia summaries, per-section loading and error, the insight map, and `requestInsight` for node
 detections plus the session and mobile insight handlers. It keeps `MapPage`'s queries, per-section
@@ -151,7 +173,11 @@ settling (#64) and 30-second polling exactly. The ACI read stays in `MapPage`, t
   `"<Common name> · <time>"` with `voice: false`. A `voice: true` line renders in `--font-voice` italic
   with the credit "FROM TODAY'S DATA"; a `voice: false` line renders in the body face with no credit.
   Nothing generates an insight on load.
-- `speciesTodayGloss(today)`: "N species heard across the network today", from the unique species count.
+- `speciesTodayGloss(today)`: "N species heard across the network today", from the unique species count;
+  `null` when `today` is `null` (the read failed), and the door then shows no gloss line.
+- `todayView(heard)`: `{ strip, cards, quiet }`. `strip` is `heard[0]` or `null`; `cards` is `heard`;
+  `quiet` is true when `heard` is empty. `TodayV4` renders only from it, so the quiet-day state (§4.5) is
+  decided by a tested function rather than a screenshot.
 
 ### 4.4 Write paths
 
@@ -179,8 +205,10 @@ Review Focus 1), so a capture cannot reach `/api` or Supabase.
 - **Loading:** hero and doors render at once; the now strip, Heard today and feed show quiet placeholders.
 - **Quiet day** (`heardToday` empty): the now strip is hidden; Heard today shows one card: "Quiet so far
   today. Go outside. We'll tell you if something sings."
-- **A failed poll:** each section keeps its last good data, as now; the existing error banner shows only
-  when all three feed reads fail.
+- **A failed poll:** exactly as now, through the shared loader. A failed `nodes` read keeps the last node
+  list and tab count (#59). A failed feed section (`detections`, `mobile`, `sessions`) applies as empty;
+  the error banner shows when all three fail, and a partial failure is logged and flagged as now. A
+  failed `today` read sets the count to `null`.
 - **A failed insight:** the card's existing retry state.
 
 ### 4.6 Accessibility
@@ -189,8 +217,14 @@ Review Focus 1), so a capture cannot reach `/api` or Supabase.
 - Each door is one link whose accessible name is its label plus gloss; its image has `alt=""`.
 - `LiveDot` carries visually hidden text "live".
 - The feed tabs keep `role="tablist"` / `role="tab"` / `aria-selected`.
-- Contrast: cream on olive (hero text), the door glosses, and the mono labels meet WCAG AA, checked by
-  axe on the v4 capture of `/`; a keyboard pass reaches every door, card, tab and insight button in order.
+- Contrast: the text/ground pairs this page uses meet WCAG AA (4.5:1 for body text, 3:1 for text 24 px
+  and up), pinned by a unit test that reads the v4 values from `src/styles/tokens.css`. The pairs are
+  named in the plan from the tokens `v4.css` uses: hero text on the poster ground, door glosses and mono
+  labels on cream, voice and body text on the card ground.
+- A manual audit is recorded in the PR: Chrome's Lighthouse accessibility audit on the v4 `/` served by
+  the harness's `serve` (fixtures, no production), with no failing audit, and a keyboard pass reaching
+  every door, card, tab and insight button in order. No axe dependency is added: it would change
+  `package.json`, a control file.
 
 ## 5. Out of scope
 
@@ -211,23 +245,27 @@ ACI list, Pipeline and Commons; any server-side generation of voice lines.
   - `readTodaySpecies` against a fake client: every page carries the same filters and `id > lastId` from
     the previous page, and no page uses an offset; a row deleted from the fake between pages does not
     cause a later row to be skipped; it stops at a short page; passing the cap throws.
-  - `mergeSections`: a failed section keeps its previous data; a settled one replaces it.
+  - `todayQueries`: builds every `MAP_SECTIONS` name, and `today` calls `readTodaySpecies`.
+  - `buildFeedItems`: on Global, all four sources newest first; on Following, only followed nodes and
+    handles plus queued items; a hidden species and a duplicate species key are dropped; a Listen or
+    session with no confident non-hidden ID is dropped.
   - `todaySelectors`: newest per node, today only, at most three; a node whose newest row is hidden shows
     its newest visible row, and a node with only hidden rows is skipped; `voiceLine` both branches;
-    `speciesTodayGloss`.
-- **Screenshots** (foundation harness): current brand 32/32 `ok` against the merge base after the hook
-  extraction. v4 captures of `/` at 1280 and 390 px against the fixtures, plus a new named state
-  `today-empty` (no detections today). A by-eye check of the 1280 capture against the export's
-  `screenshots/portal/01-home.png` is recorded in the PR.
-- **Accessibility:** axe on the v4 capture of `/` reports no serious or critical violation; the keyboard
-  pass in §4.6.
+    `speciesTodayGloss` including `null`; `todayView` for empty and non-empty input.
+  - Contrast (§4.6).
+- **Screenshots** (foundation harness): current brand 32/32 `ok` against the merge base after the
+  extraction (PR 1), and again in PR 2. v4 captures of `/` at the harness widths (375 and 1280 px) on
+  the fixtures, with no blocked request. A by-eye check of the 1280 capture against the export's
+  `screenshots/portal/01-home.png` is recorded in the PR. No new harness state is added: the quiet day is
+  covered by `todayView`'s test.
+- **Accessibility:** the manual audit in §4.6.
 
 ## 7. PRs
 
-1. **`useTodayFeed` and `insightWrites` extraction, and `today` pagination.** `MapPage`,
-   `useEcosystemInsight` and `useSessionInsight` consume them; no visual change (32/32). Tests for the
-   plain functions and write paths. `standard`, `specced`.
-2. **v4 Today.** Fonts and tokens (§4.2), the v4 components, `todaySelectors`, `TodayV4`, the `/` route
-   wiring, the `today-empty` state. `standard`, `specced`.
+1. **Extraction and `today` pagination:** `insightWrites`, `todayQueries`, `readTodaySpecies`,
+   `buildFeedItems` and `useTodayFeed`. `MapPage`, `useEcosystemInsight` and `useSessionInsight` consume
+   them; no visual change (32/32). Tests for the plain functions and write paths. `standard`, `specced`.
+2. **v4 Today.** Fonts and tokens (§4.2), the v4 components, `todaySelectors`, the contrast test,
+   `TodayV4`, and the `/` route wiring. `standard`, `specced`.
 
 Both link this spec and the plan.
