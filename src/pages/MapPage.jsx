@@ -17,6 +17,7 @@ import { AMBER } from '../lib/listen'
 import { OPENSTREETMAP_ATTRIBUTION, OPENSTREETMAP_TILE_URL } from '../lib/mapTiles'
 import { createMapSectionLoader, nextNodes, nodeCountForTabs, nodeInsightRequest, showFeedTabs, todayQueries } from '../lib/mapSections'
 import { countSpecies, speciesKey } from '../lib/speciesKey'
+import { buildFeedItems } from '../lib/feedItems'
 import { token } from '../lib/tokens'
 
 function MapController({ points }) {
@@ -195,59 +196,19 @@ export default function MapPage() {
     followCount: followedIds.length + followedHandles.length,
   })
   const activeTab = showTabs ? tab : 'global'
-  const followedSet = new Set(followedIds)
-  const followedHandleSet = new Set(followedHandles)
-  const baseDetections = activeTab === 'following'
-    ? detections.filter(d => followedSet.has(d.node_id))
-    : detections
-  // One card per species, on the same key as today's counts (speciesKey), so a species is not shown
-  // twice when some of its rows only have raw_label.
-  const dedupedDetections = baseDetections.filter((d, idx) => {
-    const key = speciesKey(d) || ''
-    if (isHiddenSpecies(key)) return false
-    return baseDetections.findIndex(x => (speciesKey(x) || '') === key) === idx
+  const { items: feedItems, mobileFeed, sessionFeed } = buildFeedItems({
+    detections,
+    mobile: mobileDetections,
+    sessions,
+    queued: queuedListens,
+    tab: activeTab,
+    followedNodeIds: followedIds,
+    followedHandles,
+    minConfidence: MIN_CONFIDENCE,
   })
-
-  // Mobile Listens with at least one confident, non-hidden ID (avoids empty cards).
-  const mobileFeed = mobileDetections.filter(m =>
-    (m.species || []).some(s => s.confidence >= MIN_CONFIDENCE && !isHiddenSpecies(s.common_name)))
-
-  // Listen sessions with at least one confident, non-hidden ID. One card per outing
-  // (public_listen_sessions aggregates species across the session's captures).
-  const sessionFeed = sessions.filter(s =>
-    (s.species || []).some(x => x.confidence >= MIN_CONFIDENCE && !isHiddenSpecies(x.common_name)))
 
   // Amber map dots cover both legacy per-capture Listens and new session centroids.
   const listenMarkers = [...mobileFeed, ...sessionFeed]
-
-  const queuedFeed = queuedListens.map(item => ({
-    type: 'queued',
-    ts: item.queued_at || item.detected_at,
-    key: `q-${item.id}`,
-    item,
-  }))
-
-  // Following-tab Listens: those posted by Listeners the user follows.
-  const followedMobile = mobileFeed.filter(m => m.listener_handle && followedHandleSet.has(m.listener_handle))
-  const followedSessions = sessionFeed.filter(s => s.listener_handle && followedHandleSet.has(s.listener_handle))
-
-  // Unified, time-sorted feed. On Global, all Listens show; on Following, only
-  // Listens from followed people (alongside followed places). Local queued listens
-  // are shown alongside them.
-  const feedItems = (activeTab === 'following'
-    ? [
-        ...queuedFeed,
-        ...dedupedDetections.map(d => ({ type: 'node', ts: d.detected_at, key: `n-${d.id}`, d })),
-        ...followedMobile.map(m => ({ type: 'mobile', ts: m.detected_at, key: `m-${m.id}`, m })),
-        ...followedSessions.map(s => ({ type: 'session', ts: s.started_at, key: `s-${s.id}`, s })),
-      ]
-    : [
-        ...queuedFeed,
-        ...dedupedDetections.map(d => ({ type: 'node', ts: d.detected_at, key: `n-${d.id}`, d })),
-        ...mobileFeed.map(m => ({ type: 'mobile', ts: m.detected_at, key: `m-${m.id}`, m })),
-        ...sessionFeed.map(s => ({ type: 'session', ts: s.started_at, key: `s-${s.id}`, s })),
-      ]
-  ).sort((a, b) => new Date(b.ts) - new Date(a.ts))
 
   const mappableNodes = nodes
     .map(n => ({ ...n, coords: parseNodeLocation(n.location) }))
