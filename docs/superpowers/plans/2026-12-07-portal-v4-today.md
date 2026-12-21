@@ -4,7 +4,7 @@
 
 **Goal:** Give the v4 brand its Home at `/` (the mockup's door page plus the full live feed), with the current `/` unchanged.
 
-**Architecture:** PR 1 moves `MapPage`'s data loading, feed derivation and insight writes into plain, tested modules and one hook, with no visual change. PR 2 adds the v4 fonts and tokens, the poster and card components, the Today selectors and `TodayV4`, routed through the existing `BrandPage`.
+**Architecture:** PR 1 moves `MapPage`'s data loading, feed derivation and insight request into plain, tested modules and one hook, with no visual change. PR 2 adds the v4 fonts and tokens, the poster and card components, the Today selectors and `TodayV4`, routed through the existing `BrandPage`.
 
 **Tech Stack:** React 19 + Vite, react-router, supabase-js, `node:test` (no React renderer), the foundation's Playwright screenshot harness (`scripts/visual/compare.mjs`).
 
@@ -20,13 +20,14 @@
 - Plain modules never import `src/lib/supabase.js` (it reads `import.meta.env` at import and cannot load under `node:test`). They take clients and `minConfidence` as arguments.
 - No test, capture or manual check writes to production. Never run `vite dev` or `vite preview`; use the harness's `capture` and `serve`.
 - No new dependency; `package.json` is not changed (control file).
-- The three write paths are exactly `set_node_detection_insight`, `set_detection_insight` and `set_session_insight`, each after `POST /api/insight`, each reached only by a click (spec §4.4).
+- The browser makes no insight write and calls no `set_*_insight` RPC (spec D-10). The three insight requests are exactly `POST /api/insight` with `nodeInsightRequest(d, node)`, `mobileInsightBody(m)` or `sessionInsightBody(s)` (the lockdown's client change), each reached only by a click (spec §4.4).
+- **Lockdown prerequisite.** Tasks 1 and 4 need an `origin/main` that contains the insight write lockdown's client change: `src/lib/insightRequests.js` exports `mobileInsightBody` and `sessionInsightBody`, `nodeInsightRequest` returns `kind: 'node_detection'` and `id`, and no `src/` file calls a `set_*_insight` RPC. Until it has merged, Tasks 2 and 3 may run first (they touch no insight code), then rebase onto `origin/main` and recapture the base. If the merged interfaces differ from these names, stop and amend the spec. The branch is pushed only after the lockdown PR has merged.
 - Nothing generates an insight on page load (spec §4.3 `voiceLine`).
 
 ## Review Focus
 
-1. **A request body drifts during extraction.** `/api/insight` bodies must stay byte-for-byte what the hooks send today, including `tz_offset` (the row's for a mobile Listen, the viewer's for a session) and the confident, non-hidden species filter. Pinned in Task 1 by exact-body assertions.
-2. **The fire-and-forget RPC becomes awaited or throws.** Today the RPC is not awaited and a failure only warns; an awaited or throwing RPC would turn a stored-insight failure into a card error. Pinned in Task 1 (an RPC that resolves `{ error }` still returns the text).
+1. **A request body drifts during extraction.** `/api/insight` bodies must stay byte-for-byte the lockdown builders' output, including `kind`, `id` and `tz_offset`. Pinned in Task 1 by exact-body assertions against each builder.
+2. **A client insight write comes back.** The extraction must not reintroduce a `set_*_insight` RPC call or pass a Supabase client to the request path. Pinned by `postInsight` taking only `{ fetch }`, and by the lockdown's source-scan test over every `src/` file, which `npm test` runs.
 3. **The stale-result rule breaks.** Moving `fetchData` into the hook must keep one `createMapSectionLoader` per mounted page (created once, not per render), or overlapping polls can apply an older result. Pinned in Task 4 by the `useState(() => createMapSectionLoader(...))` pattern and the existing `mapSections.test.mjs`.
 4. **Keyset pagination loops or skips.** An empty first page, a page of exactly 1,000, and a row deleted between pages. Pinned in Task 2.
 5. **A hidden label reaches the poster.** Human vocal or Gunshot as the newest row of a node must not become the now strip. Pinned in Task 6.
@@ -35,38 +36,30 @@
 
 ## PR 1: extraction and `today` pagination
 
-### Task 1: `insightWrites`
+### Task 1: `postInsight`
 
 **Files:**
 - existing: `src/lib/mapSections.js`
-- existing: `src/lib/hiddenSpecies.js`
-- create: `src/lib/insightWrites.js`
-- create: `src/lib/insightWrites.test.mjs`
+- existing: `src/lib/insightRequests.js`
+- create: `src/lib/insightClient.js`
+- create: `src/lib/insightClient.test.mjs`
 - modify: `src/lib/useEcosystemInsight.js`
 - modify: `src/pages/MapPage.jsx`
-- command: `node src/lib/insightWrites.test.mjs`
+- command: `node src/lib/insightClient.test.mjs`
 
 **Interfaces:**
-- Consumes: `nodeInsightRequest(d, node)` from `mapSections.js`; `isHiddenSpecies(name)`.
-- Produces:
-  - `nodeInsight(d, node, { fetch, supabase }) -> Promise<string>`
-  - `mobileInsight(m, { fetch, supabase, minConfidence, viewerTzOffset }) -> Promise<string>`
-  - `sessionInsight(s, { fetch, supabase, minConfidence, viewerTzOffset }) -> Promise<string>`
+- Consumes: `nodeInsightRequest(d, node)` from `mapSections.js`; `mobileInsightBody(m)` and `sessionInsightBody(s)` from `insightRequests.js` (the lockdown's client change; see Global Constraints).
+- Produces: `postInsight(body, { fetch }) -> Promise<string>`. It posts `JSON.stringify(body)` to `/api/insight` with method `POST` and header `Content-Type: application/json`, throws on `!res.ok`, and resolves to `data.insight`. It imports nothing from `supabase.js` and takes no Supabase client.
 
-  Each posts JSON to `/api/insight`, throws on `!res.ok`, then calls its RPC **without awaiting it** (a resolved `{ error }` is `console.warn`ed with the current message text), and resolves to `data.insight`.
-
-- [ ] **Step 0: Recapture the base** (Global Constraints). Expected: 32 `ok`.
-- [ ] **Step 1: Write the failing tests** in `insightWrites.test.mjs`, with a fake `fetch` that records `(url, init)` and returns `{ ok, json }`, and a fake `supabase.rpc` that records `(name, args)` and returns a thenable of `{ error: null }`:
-  - `nodeInsight posts nodeInsightRequest and writes set_node_detection_insight`: URL `'/api/insight'`, method `POST`, header `Content-Type: application/json`, `JSON.parse(body)` deep-equals `nodeInsightRequest(d, node)`; rpc `['set_node_detection_insight', { detection_id: d.id, insight_text: 'T' }]`; resolves `'T'`.
-  - `mobileInsight sends the row tz_offset and only confident non-hidden species`: `m.species` = one 0.9 `Steller's Jay`, one 0.1 `Blue Jay`, one 0.9 `Human vocal`; with `minConfidence: 0.3`, body `species` holds only the jay; `tz_offset` is `m.tz_offset` when set, `viewerTzOffset` when `m.tz_offset` is null; body keys exactly `mobile, detection_id, species, lat, lon, detected_at, tz_offset, habitat_type, canopy_cover, water_present, disturbance_level`; rpc `set_detection_insight` with `{ detection_id, insight_text }`.
-  - `sessionInsight uses started_at and the viewer tz_offset`: `detected_at` is `s.started_at`, `tz_offset` is `viewerTzOffset` even when `s.tz_offset` is set; rpc `set_session_insight` with `{ session_id: s.id, insight_text }`.
-  - `a non-OK response throws and writes nothing` (each of the three): rejects, rpc call count 0.
-  - `an RPC error still resolves the text` (each of the three): rpc resolves `{ error: new Error('x') }`; resolves `'T'`.
-  - `a pending RPC does not hold the text` (each of the three): rpc returns a thenable that never settles; the function still resolves `'T'` (race it against a 50 ms timer that fails the test), so an awaited RPC fails this test.
-- [ ] **Step 2: Run** `node src/lib/insightWrites.test.mjs`. Expected: FAIL (module not found).
-- [ ] **Step 3: Implement** the three functions. Then make `MapPage.requestInsight`, `useEcosystemInsight` and `useSessionInsight` keep their loading/text/error state and call them with `{ fetch: window.fetch.bind(window), supabase, minConfidence: MIN_CONFIDENCE, viewerTzOffset: new Date().getTimezoneOffset() }` (the offset read at click time, as now).
-- [ ] **Step 4: Run** the test, `npm test`, `npm run lint:ratchet`. Expected: PASS. Then `current-brand check t1`. Expected: 32 `ok`.
-- [ ] **Step 5: Commit** (`refactor(insight): plain insight write functions with injected clients`).
+- [ ] **Step 0: Check the prerequisite and recapture the base** (Global Constraints). Expected: the lockdown's client change is on `origin/main`; 32 `ok`.
+- [ ] **Step 1: Write the failing tests** in `insightClient.test.mjs`, with a fake `fetch` that records `(url, init)` and returns `{ ok, json }`:
+  - `postInsight posts the body it is given`: for each of `nodeInsightRequest(d, node)`, `mobileInsightBody(m)` and `sessionInsightBody(s)` (fixture rows with `id`, species and `tz_offset` set): URL `'/api/insight'`, method `POST`, header `Content-Type: application/json`, `init.body` strictly equals `JSON.stringify(body)`; resolves `'T'`.
+  - `a non-OK response throws`: `{ ok: false }` rejects, and `json` is not read.
+  - `postInsight takes no Supabase client`: `postInsight.length` is 2, and the module source does not match `/supabase/`.
+- [ ] **Step 2: Run** `node src/lib/insightClient.test.mjs`. Expected: FAIL (module not found).
+- [ ] **Step 3: Implement** `postInsight`. Then make `MapPage.requestInsight`, `useEcosystemInsight` and `useSessionInsight` keep their loading/text/error state and call `postInsight(<builder>(…), { fetch: window.fetch.bind(window) })` with the builder each uses after the lockdown, at click time.
+- [ ] **Step 4: Run** the test, `npm test` (it includes the lockdown's `no client calls a set_*_insight RPC` scan), `npm run lint:ratchet`. Expected: PASS. Then `current-brand check t1`. Expected: 32 `ok`.
+- [ ] **Step 5: Commit** (`refactor(insight): one postInsight for the three insight requests`).
 
 ### Task 2: `readTodaySpecies` and `todayQueries`
 
@@ -246,7 +239,6 @@
 **Files:**
 - create: `src/pages/v4/TodayV4.jsx`
 - modify: `src/App.jsx`
-- modify: `scripts/visual/fixtures/supabase.mjs` (`RPCS` gains `set_node_detection_insight`, `set_detection_insight` and `set_session_insight`, each `null`, as the real void RPCs answer, so the Step 4 click is answered and not recorded as unknown)
 - command: `npm test`
 - command: `npm run lint:ratchet`
 - command: `npm run build`
@@ -257,6 +249,6 @@
 - [ ] **Step 1: Implement** `TodayV4` per spec §4.2, top to bottom: `PosterBand` with `Banner as="h1"` `EVERY PLACE IS SPEAKING`, the subline copy from spec §4.2, and the now strip from `todayView(...).strip` (hidden when `null`); the five `DoorCard`s from the spec §4.2 table (Live feed scrolls to `#feed`; Journal calls `openSignIn` when signed out, as `NavbarV4`'s gated links do; Live feed's gloss is `speciesTodayGloss`, omitted when `null`); `Heard today`: while `loading` (from `useTodayFeed`) the now strip and Heard today render quiet placeholders and `todayView` is not consulted, so a first load never shows the quiet-day card (spec §4.5); once loaded, `VoiceCard`s, or when `quiet` the single card `Quiet so far today. Go outside. We'll tell you if something sings.`; then `<section id="feed">` with the Global/Following tabs (`role="tablist"`, `role="tab"`, `aria-selected`, shown when `showTabs`), the existing error banner, and a `FeedCardV4` per item. In `App.jsx`, the `/` route becomes `<BrandPage current={MapPage} v4={TodayV4} />`.
 - [ ] **Step 2: Run** `npm test`, `npm run lint:ratchet`, `npm run build`. Expected: all exit 0. `current-brand check t9`. Expected: 32 `ok`.
 - [ ] **Step 3: v4 capture:** `node scripts/visual/compare.mjs capture --dist .visual/t9/dist --out .visual/t9/shots-v4 --brand v4 --only map`. Expected: exit 0, no blocked request, and no `/api/insight` request on load. Compare `map-1280.png` by eye with the export's `screenshots/portal/01-home.png` and record the differences in the PR (expected ones: no mini spectrogram, "Heard today", no "See the map", fixture data).
-- [ ] **Step 4: Manual audit:** `node scripts/visual/compare.mjs serve --dist .visual/t9/dist --brand v4`; in Chrome, run Lighthouse's accessibility audit on `/` (no failing audit), then a keyboard pass that reaches every door, voice card, tab and insight button in order; click one insight button on a card without a stored insight and confirm `/api/insight` is answered by the harness's fixture (`fixtures/api.mjs`) and the RPC by the fixture Supabase host, never production. Record the results in the PR.
+- [ ] **Step 4: Manual audit:** `node scripts/visual/compare.mjs serve --dist .visual/t9/dist --brand v4`; in Chrome, run Lighthouse's accessibility audit on `/` (no failing audit), then a keyboard pass that reaches every door, voice card, tab and insight button in order; click one insight button on a card without a stored insight and confirm `/api/insight` is answered by the harness's fixture (`fixtures/api.mjs`), never production, and that the click sends no `rpc/` request. Record the results in the PR.
 - [ ] **Step 5: Commit** (`feat(v4): Today page at / under ?brand=v4`).
 - [ ] **Step 6: PR 2 comparison on the committed head**, as Task 4 Step 5 with `.visual/pr2`. Expected: 32 `ok`, exit 0. Record it in the conformance record.
