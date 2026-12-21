@@ -15,7 +15,7 @@ import ListenButton from '../components/ListenButton'
 import MobileDetectionCard from '../components/MobileDetectionCard'
 import { AMBER } from '../lib/listen'
 import { OPENSTREETMAP_ATTRIBUTION, OPENSTREETMAP_TILE_URL } from '../lib/mapTiles'
-import { createMapSectionLoader, nextNodes, nodeCountForTabs, nodeInsightRequest, showFeedTabs } from '../lib/mapSections'
+import { createMapSectionLoader, nextNodes, nodeCountForTabs, nodeInsightRequest, showFeedTabs, todayQueries } from '../lib/mapSections'
 import { countSpecies, speciesKey } from '../lib/speciesKey'
 import { token } from '../lib/tokens'
 
@@ -135,45 +135,7 @@ export default function MapPage() {
 
     // Each section updates as soon as its own query settles (#64), so a slow nodes query no
     // longer holds the feed, the species count and the ACI logs on their loading state.
-    loadSections({
-      // All nodes that have SPOKEN, regardless of whether they still are.
-      //
-      // Two different rules live in this one query, and they pull in opposite directions:
-      //
-      //   * A node that stops listening is LABELLED offline, never hidden. The place was
-      //     genuinely listened to and its record stays reachable. Filtering by is_active here
-      //     would have made "mark it offline" mean "delete it from view" — the opposite of
-      //     labelling — and would strand its page with no way in. So: no is_active filter.
-      //
-      //   * A node that has NEVER spoken is not yet a place on the map. Registration is
-      //     self-serve, so anyone signed in can create a node row; without this, the map fills
-      //     with empty pins for hardware that was never built. A place earns its pin by
-      //     speaking.
-      //
-      // `detections!inner(...)` makes this an inner join, so a node with no matching detection
-      // is dropped from the result entirely. `range_status = 'plausible'` reuses the
-      // Range-Validity Gate, so a node that only ever posts implausible garbage never goes
-      // public either. The embedded limit keeps the payload to one throwaway row per node —
-      // it's an existence test, not data we use.
-      //
-      // The steward's own view is unaffected: NodePage and JournalPage query `nodes` directly,
-      // so a freshly-registered node is fully visible to its owner from the moment it exists.
-      nodes: () => supabase.from('nodes')
-        .select('*, detections!inner(id)')
-        .eq('detections.range_status', 'plausible')
-        .limit(1, { foreignTable: 'detections' }),
-      detections: () => supabase.from('detections')
-        .select('*, species(guild, migratory_status, indicator_status, sensitivity_flag)')
-        .gte('confidence', MIN_CONFIDENCE)
-        // Range gate: keep quarantined range false-positives off the live feed (null-safe → fail-open).
-        .or('range_status.is.null,range_status.neq.quarantined')
-        .order('detected_at', { ascending: false }).limit(50),
-      aci: () => supabase.from('aci_logs').select('*').order('recorded_at', { ascending: false }).limit(10),
-      today: () => supabase.from('detections').select('species_name, raw_label').gte('confidence', MIN_CONFIDENCE).gte('detected_at', todayStart.toISOString())
-        .or('range_status.is.null,range_status.neq.quarantined'),
-      mobile: () => supabase.from('public_mobile_detections').select('*').order('detected_at', { ascending: false }).limit(50),
-      sessions: () => supabase.from('public_listen_sessions').select('*').order('started_at', { ascending: false }).limit(50),
-    })
+    loadSections(todayQueries(supabase, todayStart, MIN_CONFIDENCE))
   }, [loadSections])
 
   useEffect(() => {

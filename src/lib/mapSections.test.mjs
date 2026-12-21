@@ -11,7 +11,16 @@ test('nodeInsightRequest carries kind and id', () => {
 // Run: node src/lib/mapSections.test.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createMapSectionLoader, nextNodes, nodeInsightRequest, MAP_SECTIONS, FEED_SECTIONS } from './mapSections.js'
+import {
+  createMapSectionLoader, nextNodes, nodeInsightRequest, MAP_SECTIONS, FEED_SECTIONS,
+} from './mapSections.js'
+import * as sections from './mapSections.js'
+
+// Read through the namespace so a missing export fails its own tests, not the whole file.
+const readTodaySpecies = (...a) => sections.readTodaySpecies(...a)
+const todayQueries = (...a) => sections.todayQueries(...a)
+const TODAY_PAGE_SIZE = 1000
+const TODAY_MAX_PAGES = 20
 
 const never = () => new Promise(() => {})
 const ok = data => () => Promise.resolve({ data, error: null })
@@ -187,4 +196,127 @@ test('showFeedTabs: enough nodes, or a signed-in user who follows something', as
   assert.equal(showFeedTabs({ nodeCount: 3, signedIn: false, followCount: 0 }), false)
   assert.equal(showFeedTabs({ nodeCount: 0, signedIn: true, followCount: 1 }), true)
   assert.equal(showFeedTabs({ nodeCount: 0, signedIn: false, followCount: 1 }), false, 'follows only count when signed in')
+})
+
+// Fake PostgREST client: records every chained call of every query and answers from an in-memory
+// row list (sorted by id) honouring gt('id', x) and limit(n). afterQuery(n) runs after query n is
+// answered; failAt (1-based) makes that query resolve an error.
+function fakeClient(rows, { afterQuery, failAt } = {}) {
+  const queries = []
+  const client = {
+    queries,
+    from(table) {
+      const q = { table, calls: [] }
+      queries.push(q)
+      const index = queries.length
+      const b = {}
+      for (const m of ['select', 'gte', 'or', 'gt', 'order', 'limit', 'range', 'eq']) {
+        b[m] = (...args) => { q.calls.push([m, ...args]); return b }
+      }
+      b.then = (resolve, reject) => {
+        let result
+        if (failAt === index) {
+          result = { data: null, error: new Error('db down') }
+        } else {
+          const gt = q.calls.find(c => c[0] === 'gt')
+          const lim = q.calls.find(c => c[0] === 'limit')
+          let out = [...rows].sort((a, c) => a.id - c.id)
+          if (gt) out = out.filter(r => r.id > gt[2])
+          if (lim) out = out.slice(0, lim[1])
+          result = { data: out.map(r => ({ ...r })), error: null }
+        }
+        if (afterQuery) afterQuery(index)
+        return Promise.resolve(result).then(resolve, reject)
+      }
+      return b
+    },
+  }
+  return client
+}
+
+const makeRows = n => Array.from({ length: n }, (_, i) => ({ id: i + 1, species_name: `s${i % 7}`, raw_label: `r${i % 7}` }))
+const todayStart = new Date(2026, 11, 21, 0, 0, 0, 0)
+const callsOf = (q, name) => q.calls.filter(c => c[0] === name)
+
+test('readTodaySpecies pages by id with no offset', async () => {
+  const client = fakeClient(makeRows(2500))
+  const res = await readTodaySpecies(client, todayStart, 0.3)
+  assert.equal(TODAY_PAGE_SIZE, 1000)
+  assert.equal(res.error, null)
+  assert.equal(res.data.length, 2500)
+  assert.equal(client.queries.length, 3)
+  client.queries.forEach((q, i) => {
+    assert.equal(q.table, 'detections')
+    assert.deepEqual(callsOf(q, 'order'), [['order', 'id', { ascending: true }]])
+    assert.deepEqual(callsOf(q, 'limit'), [['limit', 1000]])
+    assert.equal(callsOf(q, 'range').length, 0)
+    assert.deepEqual(callsOf(q, 'gte').sort(), [
+      ['gte', 'confidence', 0.3],
+      ['gte', 'detected_at', todayStart.toISOString()],
+    ])
+    assert.deepEqual(callsOf(q, 'or'), [['or', 'range_status.is.null,range_status.neq.quarantined']])
+    const cols = callsOf(q, 'select')[0][1].split(',').map(c => c.trim())
+    assert.deepEqual([...cols].sort(), ['id', 'raw_label', 'species_name'])
+    if (i === 0) assert.equal(callsOf(q, 'gt').length, 0)
+  })
+  assert.deepEqual(callsOf(client.queries[1], 'gt'), [['gt', 'id', 1000]])
+  assert.deepEqual(callsOf(client.queries[2], 'gt'), [['gt', 'id', 2000]])
+})
+
+test('an exact multiple of the page size ends on an empty page', async () => {
+  const client = fakeClient(makeRows(2000))
+  const res = await readTodaySpecies(client, todayStart, 0.3)
+  assert.equal(client.queries.length, 3)
+  assert.equal(res.data.length, 2000)
+})
+
+test('an empty day is one query', async () => {
+  const client = fakeClient([])
+  const res = await readTodaySpecies(client, todayStart, 0.3)
+  assert.equal(client.queries.length, 1)
+  assert.deepEqual(res.data, [])
+  assert.equal(res.error, null)
+})
+
+test('a row deleted between pages does not skip a later row', async () => {
+  const rows = makeRows(1500)
+  const client = fakeClient(rows, {
+    afterQuery(n) {
+      if (n === 1) rows.splice(rows.findIndex(r => r.id === 5), 1)
+    },
+  })
+  const res = await readTodaySpecies(client, todayStart, 0.3)
+  const ids = new Set(res.data.map(r => r.id))
+  for (let id = 1; id <= 1500; id++) {
+    if (id !== 5) assert.ok(ids.has(id), `row ${id} present throughout must be read`)
+  }
+})
+
+test('past the cap resolves an error', async () => {
+  const client = fakeClient(makeRows(TODAY_MAX_PAGES * TODAY_PAGE_SIZE + 500))
+  const res = await readTodaySpecies(client, todayStart, 0.3)
+  assert.equal(TODAY_MAX_PAGES, 20)
+  assert.equal(res.data, null)
+  assert.ok(res.error instanceof Error)
+  assert.match(res.error.message, /20/)
+  assert.equal(client.queries.length, 20, 'no 21st query is sent')
+})
+
+test('a query error resolves { data: null, error }', async () => {
+  const client = fakeClient(makeRows(2500), { failAt: 2 })
+  const res = await readTodaySpecies(client, todayStart, 0.3)
+  assert.equal(res.data, null)
+  assert.equal(res.error.message, 'db down')
+  assert.equal(client.queries.length, 2)
+})
+
+test('todayQueries builds every section', async () => {
+  const client = fakeClient(makeRows(3))
+  const q = todayQueries(client, todayStart, 0.3)
+  assert.deepEqual(Object.keys(q), MAP_SECTIONS)
+  for (const name of MAP_SECTIONS) assert.equal(typeof q[name], 'function')
+  const res = await q.today()
+  assert.equal(res.data.length, 3)
+  assert.equal(client.queries[0].table, 'detections')
+  assert.deepEqual(callsOf(client.queries[0], 'order'), [['order', 'id', { ascending: true }]])
 })
