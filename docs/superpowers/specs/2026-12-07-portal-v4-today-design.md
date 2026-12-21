@@ -8,6 +8,11 @@
   argument; screenshot widths are the harness's 375 and 1280; the quiet day is tested through `todayView`
   instead of a new harness state; new tokens are defined in both blocks (§4.2); and accessibility is a contrast unit test plus a manual Lighthouse
   audit, instead of axe.
+  Amended 2026-12-21 (D-10): the browser makes no insight write. Insight requests use the insight write
+  lockdown's request bodies, and `/api/insight` is the only writer (§4.4).
+- **Depends on:** `docs/superpowers/specs/2026-11-23-insight-write-lockdown-design.md` (§3.1, and the
+  plan's client task). PR 1's insight work needs a `main` that contains the lockdown's client change, and
+  this spec's branch is pushed only after the lockdown PR has merged.
 - **Lane:** Specced. Depth: `standard` for both PRs (no migration, no `api/` change, no control file).
 - **Parent:** `docs/superpowers/specs/2026-11-21-portal-v4-foundation-design.md` (§7 page specs). This is
   the first page spec. The foundation's switch, `BrandPage`, `token()`, no-hex guard and screenshot harness
@@ -32,8 +37,8 @@ carries, so that flipping the default (foundation §8) loses nothing a visitor u
    "Heard today", and the full feed with Global/Following tabs and on-click insights.
 2. Under the current brand, every route renders unchanged: the screenshot comparison passes 32/32 `ok`
    after the data layer moves out of `MapPage`.
-3. No test, fixture or screenshot run writes to production. Each of the three write paths (§4.4) has a
-   test that drives it against injected fakes.
+3. No test, fixture or screenshot run writes to production, and the browser makes no insight write
+   (D-10). The insight request (§4.4) has a test that drives it against an injected fake `fetch`.
 4. `npm test`, `npm run lint:ratchet`, `npm run build` and the no-hex guard pass.
 
 ## 2. Decisions (David, 2026-12-06 and 2026-12-07)
@@ -45,8 +50,8 @@ carries, so that flipping the default (foundation §8) loses nothing a visitor u
 - **D-3 Feed kept.** The v4 Home keeps all four feed sources (node detections, mobile Listens, Listen
   sessions, queued Listens) and the Global/Following tabs, rendered as v4 cards **below** the mockup's
   content. The "Live feed" door scrolls to it.
-- **D-4 Insights generate on click,** as now. Stored insights are shared and written once; generation is
-  not personalised (the request carries the detection, species, confidence, dawn-chorus flag and location
+- **D-4 Insights generate on click,** as now. Stored insights are shared and written once, by
+  `/api/insight` alone (D-10); generation is not personalised (the request carries the detection, species, confidence, dawn-chorus flag and location
   only).
 - **D-5 Voice cards** use the newest detection per node, with its stored insight as the voice line, and a
   plain fallback when there is none. No geolocation; the mockup's "Near you today" becomes "Heard today".
@@ -56,6 +61,11 @@ carries, so that flipping the default (foundation §8) loses nothing a visitor u
 - **D-8 The `today` read is paginated** (§4.3), which also fixes the current page's species count on days
   over 1,000 detections.
 - **D-9 Two PRs** (§7).
+- **D-10 Match the insight write lockdown** (David, 2026-12-21). The v4 pages and the extraction make
+  no client insight write and call no `set_*_insight` RPC. They send the lockdown's `{ kind, id }`
+  bodies (`mobileInsightBody`, `sessionInsightBody`, and `nodeInsightRequest` with `kind` and `id`) to
+  `POST /api/insight`, which returns a stored insight or generates and stores one. This replaces the
+  client write-back this spec first carried over from the current pages.
 
 ## 3. Constraints
 
@@ -193,26 +203,27 @@ settling (#64) and 30-second polling exactly. The ACI read stays in `MapPage`, t
   `quiet` is true when `heard` is empty. `TodayV4` renders only from it, so the quiet-day state (§4.5) is
   decided by a tested function rather than a screenshot.
 
-### 4.4 Write paths
+### 4.4 Insight requests
 
-Exactly the three that exist now, all reached only by a click on a feed card's insight button:
+The browser writes nothing. Each of the three insight requests is reached only by a click on a feed
+card's insight button, and `/api/insight` decides whether to store the text (lockdown §3.2):
 
-| Card | Request | Write |
-|---|---|---|
-| Node detection | `POST /api/insight` (`nodeInsightRequest`) | `rpc('set_node_detection_insight', { detection_id, insight_text })` |
-| Mobile detection | `POST /api/insight` (`useEcosystemInsight`) | `rpc('set_detection_insight', { detection_id, insight_text })` |
-| Listen session | `POST /api/insight` (`useSessionInsight`) | `rpc('set_session_insight', { session_id, insight_text })` |
+| Card | Request body (from the lockdown's client change) |
+|---|---|
+| Node detection | `nodeInsightRequest(d, node)`, carrying `kind: 'node_detection'` and `id` |
+| Mobile detection | `mobileInsightBody(m)` (`kind: 'mobile_detection'`) |
+| Listen session | `sessionInsightBody(s)` (`kind: 'listen_session'`) |
 
-Each RPC writes only when the stored value is null. **Testing without production writes:** `npm test` is
-plain `node:test` with no React renderer, so the request-and-write logic moves out of the hooks into plain
-async functions in `src/lib/insightWrites.js`: `nodeInsight(d, node, clients)`, `mobileInsight(m,
-clients)` and `sessionInsight(s, clients)`. Each takes `clients = { fetch, supabase }`, posts to
-`/api/insight`, throws on a non-OK response, fires its RPC, and returns the text. The request bodies are
-byte-for-byte what the hooks send today. `MapPage`'s `requestInsight`, `useEcosystemInsight` and
-`useSessionInsight` become thin wrappers that hold the loading/text/error state and pass the real
-clients; their other caller, `JournalPage`, is unchanged. Tests call the plain functions with fakes that
-record calls and never touch the network. The screenshot harness already fails any request its fixtures do not cover (foundation
-Review Focus 1), so a capture cannot reach `/api` or Supabase.
+**Testing without the network:** `npm test` is plain `node:test` with no React renderer, so the request
+moves out of the three callers into one plain function, `postInsight(body, { fetch })` in
+`src/lib/insightClient.js`. It posts `body` as JSON to `/api/insight`, throws on a non-OK response, and
+resolves to the response's `insight` text. It takes no Supabase client, so it cannot write. `MapPage`'s
+`requestInsight`, `useEcosystemInsight` and `useSessionInsight` keep their loading/text/error state and
+call `postInsight` with the body builder's output, unchanged; their other caller, `JournalPage`, is
+unchanged. Tests call `postInsight` with a fake `fetch` that records calls and never touches the network.
+The lockdown's own test, that no `src/` file calls a `set_*_insight` RPC, keeps covering the new files.
+The screenshot harness already fails any request its fixtures do not cover (foundation Review Focus 1),
+so a capture cannot reach `/api` or Supabase.
 
 ### 4.5 States
 
@@ -249,9 +260,8 @@ ACI list, Pipeline and Commons; any server-side generation of voice lines.
 ## 6. Testing
 
 - **Unit** (`*.test.mjs`, run by `npm test`):
-  - `insightWrites` with fake `fetch` and `supabase`: each function in §4.4 sends the expected request
-    body, then calls the named RPC with the expected arguments; a non-OK `/api/insight` response throws
-    and calls no RPC.
+  - `postInsight` with a fake `fetch`: it posts exactly the body it is given (each of the three builders'
+    output in §4.4) to `/api/insight` and resolves the response's `insight`; a non-OK response throws.
   - `shouldGenerate`: false for stored text (with and without a state), for loading, and for generated
     text; true only for no stored text and no state, or an error state (retry). The v4 click handler is
     tested as `onInsightClick(item, state, request)`, a plain function: with stored text it calls the fake
@@ -276,9 +286,10 @@ ACI list, Pipeline and Commons; any server-side generation of voice lines.
 
 ## 7. PRs
 
-1. **Extraction and `today` pagination:** `insightWrites`, `todayQueries`, `readTodaySpecies`,
+1. **Extraction and `today` pagination:** `postInsight`, `todayQueries`, `readTodaySpecies`,
    `buildFeedItems` and `useTodayFeed`. `MapPage`, `useEcosystemInsight` and `useSessionInsight` consume
-   them; no visual change (32/32). Tests for the plain functions and write paths. `standard`, `specced`.
+   them; no visual change (32/32). Tests for the plain functions. `standard`, `specced`. Built on a
+   `main` that contains the lockdown's client change, and pushed only after the lockdown PR merges.
 2. **v4 Today.** Fonts and tokens (§4.2), the v4 components, `todaySelectors`, the contrast test,
    `TodayV4`, and the `/` route wiring. `standard`, `specced`.
 
