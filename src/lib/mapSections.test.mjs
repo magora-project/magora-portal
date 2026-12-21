@@ -19,6 +19,7 @@ import * as sections from './mapSections.js'
 // Read through the namespace so a missing export fails its own tests, not the whole file.
 const readTodaySpecies = (...a) => sections.readTodaySpecies(...a)
 const todayQueries = (...a) => sections.todayQueries(...a)
+// The plan's values, as literals, so a changed export fails the pinning asserts below.
 const TODAY_PAGE_SIZE = 1000
 const TODAY_MAX_PAGES = 20
 
@@ -220,7 +221,8 @@ function fakeClient(rows, { afterQuery, failAt } = {}) {
         } else {
           const gt = q.calls.find(c => c[0] === 'gt')
           const lim = q.calls.find(c => c[0] === 'limit')
-          let out = [...rows].sort((a, c) => a.id - c.id)
+          // ids are uuid-shaped strings, compared as text (Postgres orders lowercase-hex uuids the same way).
+          let out = [...rows].sort((a, c) => (a.id < c.id ? -1 : a.id > c.id ? 1 : 0))
           if (gt) out = out.filter(r => r.id > gt[2])
           if (lim) out = out.slice(0, lim[1])
           result = { data: out.map(r => ({ ...r })), error: null }
@@ -234,14 +236,15 @@ function fakeClient(rows, { afterQuery, failAt } = {}) {
   return client
 }
 
-const makeRows = n => Array.from({ length: n }, (_, i) => ({ id: i + 1, species_name: `s${i % 7}`, raw_label: `r${i % 7}` }))
+const uid = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const makeRows = n => Array.from({ length: n }, (_, i) => ({ id: uid(i + 1), species_name: `s${i % 7}`, raw_label: `r${i % 7}` }))
 const todayStart = new Date(2026, 11, 21, 0, 0, 0, 0)
 const callsOf = (q, name) => q.calls.filter(c => c[0] === name)
 
 test('readTodaySpecies pages by id with no offset', async () => {
   const client = fakeClient(makeRows(2500))
   const res = await readTodaySpecies(client, todayStart, 0.3)
-  assert.equal(TODAY_PAGE_SIZE, 1000)
+  assert.equal(sections.TODAY_PAGE_SIZE, TODAY_PAGE_SIZE)
   assert.equal(res.error, null)
   assert.equal(res.data.length, 2500)
   assert.equal(client.queries.length, 3)
@@ -259,8 +262,8 @@ test('readTodaySpecies pages by id with no offset', async () => {
     assert.deepEqual([...cols].sort(), ['id', 'raw_label', 'species_name'])
     if (i === 0) assert.equal(callsOf(q, 'gt').length, 0)
   })
-  assert.deepEqual(callsOf(client.queries[1], 'gt'), [['gt', 'id', 1000]])
-  assert.deepEqual(callsOf(client.queries[2], 'gt'), [['gt', 'id', 2000]])
+  assert.deepEqual(callsOf(client.queries[1], 'gt'), [['gt', 'id', uid(1000)]])
+  assert.deepEqual(callsOf(client.queries[2], 'gt'), [['gt', 'id', uid(2000)]])
 })
 
 test('an exact multiple of the page size ends on an empty page', async () => {
@@ -282,20 +285,20 @@ test('a row deleted between pages does not skip a later row', async () => {
   const rows = makeRows(1500)
   const client = fakeClient(rows, {
     afterQuery(n) {
-      if (n === 1) rows.splice(rows.findIndex(r => r.id === 5), 1)
+      if (n === 1) rows.splice(rows.findIndex(r => r.id === uid(5)), 1)
     },
   })
   const res = await readTodaySpecies(client, todayStart, 0.3)
   const ids = new Set(res.data.map(r => r.id))
   for (let id = 1; id <= 1500; id++) {
-    if (id !== 5) assert.ok(ids.has(id), `row ${id} present throughout must be read`)
+    if (id !== 5) assert.ok(ids.has(uid(id)), `row ${id} present throughout must be read`)
   }
 })
 
 test('past the cap resolves an error', async () => {
   const client = fakeClient(makeRows(TODAY_MAX_PAGES * TODAY_PAGE_SIZE + 500))
   const res = await readTodaySpecies(client, todayStart, 0.3)
-  assert.equal(TODAY_MAX_PAGES, 20)
+  assert.equal(sections.TODAY_MAX_PAGES, TODAY_MAX_PAGES)
   assert.equal(res.data, null)
   assert.ok(res.error instanceof Error)
   assert.match(res.error.message, /20/)
