@@ -33,7 +33,8 @@ def setUpModule() -> None:
     original = subprocess.run
 
     def guard(argv, *a, **kw):
-        if argv and argv[0] == "/usr/bin/security":
+        # A relative name could resolve through PATH to the real binary.
+        if argv and (argv[0] == "/usr/bin/security" or not os.path.isabs(argv[0])):
             raise AssertionError("real keychain")
         return original(argv, *a, **kw)
 
@@ -86,6 +87,12 @@ class TestIsolation(unittest.TestCase):
     def test_the_seam_points_at_a_missing_path(self) -> None:
         self.assertEqual(os.environ[SEAM], SEAM_MISSING)
         self.assertFalse(os.path.lexists(SEAM_MISSING))
+
+    def test_the_guard_refuses_a_relative_executable(self) -> None:
+        # A name no PATH entry holds, so a broken guard fails this test without
+        # ever starting the real binary.
+        with self.assertRaises(AssertionError):
+            gr.subprocess.run(["magora-no-such-security-binary"], capture_output=True)
 
 
 class TestKeyResolution(unittest.TestCase):
@@ -200,11 +207,36 @@ class TestKeyResolution(unittest.TestCase):
 
         def record(path):
             seen.append(path)
-            return False
+            raise FileNotFoundError(path)
 
-        with unittest.mock.patch.object(gr.os.path, "lexists", record):
+        with unittest.mock.patch.object(gr.os, "lstat", record):
             self.assertEqual(self._quiet_load(), "env-key")
         self.assertEqual(seen, ["/usr/bin/security"])
+
+    def test_lstat_error_other_than_absence_refuses(self) -> None:
+        os.environ["GEMINI_API_KEY"] = "env-key"
+
+        def denied(path):
+            raise PermissionError(13, "Permission denied", path)
+
+        ran: list = []
+        with unittest.mock.patch.object(gr.os, "lstat", denied), \
+                unittest.mock.patch.object(gr.subprocess, "run",
+                                           lambda *a, **k: ran.append(a)):
+            with self.assertRaises(gr.KeyUnavailable) as cm:
+                self._quiet_load()
+        self.assertIn("PermissionError", str(cm.exception))
+        self.assertNotIn("env-key", str(cm.exception))
+        self.assertEqual(ran, [])
+
+    def test_not_a_directory_is_absence(self) -> None:
+        os.environ["GEMINI_API_KEY"] = "env-key"
+
+        def notdir(path):
+            raise NotADirectoryError(20, "Not a directory", path)
+
+        with unittest.mock.patch.object(gr.os, "lstat", notdir):
+            self.assertEqual(self._quiet_load(), "env-key")
 
     def test_unlaunchable_seam_refuses(self) -> None:
         _fake_security(self, b"k-abc", mode=0o600)

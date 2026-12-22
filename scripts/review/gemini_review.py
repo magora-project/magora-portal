@@ -119,11 +119,24 @@ def _check(value: str) -> str:
     return value
 
 
+def _security_present(security: str) -> bool:
+    """True if the path exists (a dangling link counts), False only when lstat
+    proves it absent. Any other failure leaves it unknown, so it refuses."""
+    try:
+        os.lstat(security)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError as exc:
+        raise _unavailable(f"could not check {security} "
+                           f"({type(exc).__name__})") from None
+    return True
+
+
 def load_key() -> str:
     """The Magora Project key: the keychain if /usr/bin/security exists, else
     GEMINI_API_KEY. Any keychain failure refuses; there is no fallback."""
     security = os.environ.get(SECURITY_SEAM_VAR) or SECURITY_BIN
-    if os.path.lexists(security):
+    if _security_present(security):
         try:
             # nosemgrep: skills.credential-access.skill-macos-keychain-access.skill-macos-keychain-access — reads the ONE Magora Project Gemini item by service, per spec §3
             proc = subprocess.run(

@@ -43,8 +43,12 @@ const checkKey = (value) => {
 // { key } or { error }. Never puts the key, or anything `security` printed, in an error.
 export const loadKey = ({ env = process.env, spawnSyncImpl = spawnSync, lstatImpl = lstatSync } = {}) => {
   const security = env[SECURITY_SEAM_VAR] || process.env[SECURITY_SEAM_VAR] || SECURITY_BIN
+  // Only a proven absence picks the env branch; any other lstat failure leaves it unknown, so refuse.
   let onMac = true
-  try { lstatImpl(security) } catch { onMac = false }
+  try { lstatImpl(security) } catch (e) {
+    if (e?.code !== 'ENOENT' && e?.code !== 'ENOTDIR') return unavailable(`could not check ${security} (${e?.code || 'error'})`)
+    onMac = false
+  }
   if (onMac) {
     const r = spawnSyncImpl(security, ['find-generic-password', '-w', '-s', KEYCHAIN_SERVICE], { stdio: ['ignore', 'pipe', 'pipe'], timeout: SECURITY_TIMEOUT_MS })
     if (r.error && r.error.code === 'ETIMEDOUT') return unavailable(`the keychain read timed out after ${SECURITY_TIMEOUT_MS / 1000}s`)

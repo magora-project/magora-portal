@@ -254,6 +254,15 @@ ok('gemini: a missing key fails before any request', noKey.exitCode !== 0 && /GE
   ok('gemini loadKey: the env branch strips Python whitespace at the edges (U+0085, U+001F) but not U+FEFF', envOnly({ GEMINI_API_KEY: '\u0085\u001fabc\u001f' }).key === 'abc' && envOnly({ GEMINI_API_KEY: '\ufeffabc' }).key === undefined)
   ok('gemini loadKey: a keychain value is not BOM-stripped by the decoder', kc({ stdout: Buffer.from('\ufeffabc\n') }).r.key === undefined)
 
+  // Only a definite absence (ENOENT, ENOTDIR) picks the env branch; any other lstat failure refuses.
+  const lstatThrows = (code) => () => { throw Object.assign(new Error(code || 'boom'), code ? { code } : {}) }
+  const viaLstat = (code) => { const sp = fakeSpawn(); return { sp, r: gemini.loadKey({ env: { GEMINI_BILLING_SECURITY_BIN: SEAM, GEMINI_API_KEY: ENVKEY }, spawnSyncImpl: sp, lstatImpl: lstatThrows(code) }) } }
+  const eacces = viaLstat('EACCES')
+  ok('gemini loadKey: an lstat EACCES refuses, names the code, never spawns, no env fallback', eacces.r.key === undefined && /could not check .*\(EACCES\)/.test(eacces.r.error) && !eacces.r.error.includes(ENVKEY) && eacces.sp.calls.length === 0)
+  const nocode = viaLstat(undefined)
+  ok('gemini loadKey: an lstat error with no code refuses, never spawns', nocode.r.key === undefined && /could not check .*\(error\)/.test(nocode.r.error) && nocode.sp.calls.length === 0)
+  ok('gemini loadKey: an lstat ENOTDIR is absence: the env branch', viaLstat('ENOTDIR').r.key === ENVKEY)
+
   // nothing reaches stdout, stderr or the console, for the success and for every refusal (spec §5)
   const capture = async (fn) => {
     const written = []
