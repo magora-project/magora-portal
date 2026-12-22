@@ -102,7 +102,7 @@ test('insight-batch.js sbRpc parses JSON replies', async () => {
 
 test('insight-batch.js sbRpc rejects a non-JSON body', () =>
   withReply('oops', 200, async () => {
-    await assert.rejects(batchRpc('claim_node_insights', {}))
+    await assert.rejects(batchRpc('claim_node_insights', {}), SyntaxError)
   }))
 
 test('_pulse/db.js sbRpc resolves null on 204 with an empty body', () =>
@@ -126,7 +126,7 @@ test('_pulse/db.js sbRpc parses JSON replies', async () => {
 
 test('_pulse/db.js sbRpc rejects a non-JSON body', () =>
   withReply('oops', 200, async () => {
-    await assert.rejects(pulseRpc('upsert_pulse', {}))
+    await assert.rejects(pulseRpc('upsert_pulse', {}), SyntaxError)
   }))
 
 for (const [label, rpc, fn] of [
