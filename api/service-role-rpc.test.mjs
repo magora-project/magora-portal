@@ -129,6 +129,16 @@ test('_pulse/db.js sbRpc rejects a non-JSON body', () =>
     await assert.rejects(pulseRpc('upsert_pulse', {}))
   }))
 
+for (const [label, rpc, fn] of [
+  ['insight-batch.js sbRpc', batchRpc, 'set_node_detection_insight'],
+  ['_pulse/db.js sbRpc', pulseRpc, 'set_pulse_narrative'],
+]) {
+  test(`${label} still throws status and body on a non-2xx reply`, () =>
+    withReply('permission denied', 401, async () => {
+      await assert.rejects(rpc(fn, {}), { message: `rpc ${fn}: 401 permission denied` })
+    }))
+}
+
 test('_pulse/db.js reads stay on the anon key', async () => {
   await withEnv(FULL, async calls => {
     await pulseFetch('pulses?select=id', true)
