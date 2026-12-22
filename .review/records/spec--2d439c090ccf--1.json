@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "type": "spec",
+  "slot": "spec",
+  "input": {
+    "kind": "blob",
+    "identity": "2d439c090ccf6fcf24338a6d201f7e9389e74292",
+    "path": "docs/superpowers/specs/2026-12-22-unused-endpoints-cron-auth-design.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "fail",
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "P2",
+      "summary": "Deleting the handlers does not deliver the promised Vercel 404 because vercel.json rewrites unmatched paths to /index.html; specify routing changes or revise the promised response and test the deployed behavior.",
+      "file": "docs/superpowers/specs/2026-12-22-unused-endpoints-cron-auth-design.md",
+      "line": 44
+    }
+  ],
+  "supersedes": null,
+  "createdAt": "2026-12-22T10:38:46.795Z"
+}

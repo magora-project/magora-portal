@@ -41,8 +41,9 @@ Four items, read from the tree at `c6faecf` and, for §1.4, from production on 2
 
 ### 3.1 Delete the two endpoints
 
-Delete `api/update-location.js` and `api/seed-guilds.js`. After deletion, a request to either path
-is a Vercel 404.
+Delete `api/update-location.js` and `api/seed-guilds.js`. After deletion no function serves either
+path: `vercel.json`'s catch-all rewrite (`/(.*)` to `/index.html`) answers it with the SPA's HTML,
+which reads and writes nothing. No routing change is needed; the property is that no handler runs.
 
 - `seed-guilds.js` holds the repo's one `no-unused-vars` finding. `.github/lint-baseline.json`
   lowers `no-unused-vars` to the count `npm run lint:ratchet` then reports (expected 0), in the same
@@ -118,6 +119,12 @@ breaks a read, Supabase re-grants on request.
   expected exit 1 today, on the write-privilege check only.
 - **Deletion:** `npm test`, `npm run lint:ratchet` and `npm run build` pass after the deletion; a
   grep for `update-location` and `seed-guilds` in `src/ api/ scripts/ vercel.json` finds nothing.
+- **After the Production deploy,** two requests that write nothing on either version:
+  `POST /api/update-location` with body `{}` (the old handler answers 400 JSON
+  `lat and lon required` before any write) and `GET /api/seed-guilds` (the old handler answers 405
+  JSON `POST only`). Each passes when the response is not JSON (`content-type` `text/html`), showing
+  no handler ran. Never send a `POST` to `seed-guilds`, or a `POST` with `lat` and `lon` to
+  `update-location`, as either would write on the old version.
 
 ## 5. Out of scope
 
