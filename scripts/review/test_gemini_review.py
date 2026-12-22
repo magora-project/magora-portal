@@ -219,16 +219,19 @@ class TestMain(unittest.TestCase):
     VALUE = "VALUE-SENTINEL"
 
     def _refuses(self, setup) -> None:
-        patcher = unittest.mock.patch.dict(os.environ, {"GEMINI_API_KEY": self.ENV_KEY})
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        setup()
-        calls: list = []
-        out, err = io.StringIO(), io.StringIO()
-        with unittest.mock.patch.object(gr, "run_once", lambda *a, **kw: calls.append(a)), \
-             unittest.mock.patch("sys.stdin", io.StringIO("diff --git a/x b/x\n")), \
-             contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
-            rc = gr.main(["t"])
+        # One ExitStack per case, closed at the end of the case: a cleanup
+        # registered on the TestCase inside a subTest would run only at the end
+        # of the whole test and leak one case's seam into the next.
+        with contextlib.ExitStack() as scope:
+            scope.enter_context(unittest.mock.patch.dict(
+                os.environ, {"GEMINI_API_KEY": self.ENV_KEY, SEAM: SEAM_MISSING}))
+            setup(scope)
+            calls: list = []
+            out, err = io.StringIO(), io.StringIO()
+            with unittest.mock.patch.object(gr, "run_once", lambda *a, **kw: calls.append(a)), \
+                 unittest.mock.patch("sys.stdin", io.StringIO("diff --git a/x b/x\n")), \
+                 contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
+                rc = gr.main(["t"])
         self.assertEqual(rc, 2)
         self.assertEqual(calls, [])
         for stream in (out.getvalue(), err.getvalue()):
@@ -240,21 +243,30 @@ class TestMain(unittest.TestCase):
     def test_every_refusal_returns_2_sends_nothing_and_leaks_nothing(self) -> None:
         v = self.VALUE.encode()
 
-        def timeout():
-            _fake_security(self, script="sleep 5\nprintf 'VALUE-SENTINEL\\n'\n")
-            p = unittest.mock.patch.object(gr, "SECURITY_TIMEOUT", 1)
-            p.start()
-            self.addCleanup(p.stop)
+        class Scope:  # what _fake_security needs of a test: addCleanup
+            def __init__(self, stack): self.addCleanup = stack.callback
+
+        def fake(**kw):
+            return lambda scope: _fake_security(Scope(scope), **kw)
+
+        def timeout(scope):
+            _fake_security(Scope(scope), script="sleep 5\nprintf 'VALUE-SENTINEL\\n'\n")
+            scope.enter_context(unittest.mock.patch.object(gr, "SECURITY_TIMEOUT", 1))
+
+        def env_unset(scope):
+            # the seam is the missing path (set by _refuses); only the key goes
+            os.environ.pop("GEMINI_API_KEY", None)
+            assert os.environ[SEAM] == SEAM_MISSING
 
         cases = {
-            "missing item": lambda: _fake_security(self, None),
-            "empty": lambda: _fake_security(self, b""),
+            "missing item": fake(value=None),
+            "empty": fake(value=b""),
             "timeout": timeout,
-            "non-utf8": lambda: _fake_security(self, b"\xff\xfe"),
-            "whitespace": lambda: _fake_security(self, v + b" x"),
-            "non-latin-1": lambda: _fake_security(self, v + "\u4e2d".encode()),
-            "unlaunchable": lambda: _fake_security(self, v, mode=0o600),
-            "env branch unset": lambda: os.environ.pop("GEMINI_API_KEY", None),  # seam stays missing
+            "non-utf8": fake(value=b"\xff\xfe"),
+            "whitespace": fake(value=v + b" x"),
+            "non-latin-1": fake(value=v + "\u4e2d".encode()),
+            "unlaunchable": fake(value=v, mode=0o600),
+            "env branch unset": env_unset,
         }
         for label, setup in cases.items():
             with self.subTest(case=label):
