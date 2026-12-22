@@ -2,6 +2,8 @@
 
 - **Date:** 2026-12-21
 - **Status:** draft. The design David approved in the 2026-12-21 session, written up for review.
+- **Amended** 2026-12-21 (§4.2, §4.3, §5): writing the plan found that `runner.test.mjs` reaches the
+  Gemini adapter with its own `env`, so the Node seam falls back to `process.env`.
 - **Lane:** Specced. Depth `subtle-correctness` (`scripts/review/**` is a control file).
 - **Source:** claude-config plan `docs/superpowers/plans/2026-09-28-gemini-per-project-keys.md`,
   step C5b, row "magora-portal CI and local `scripts/review/gemini_review.py`" (spec
@@ -92,8 +94,10 @@ includes the value, nor anything `security` printed on stdout or stderr.
 
 - Export `KEYCHAIN_SERVICE = 'gemini-magora'`, `SECURITY_SEAM_VAR`, and
   `loadKey({ env, spawnSyncImpl = spawnSync, lstatImpl })`, returning `{ key }` or
-  `{ error: <reason> }`. It reads the seam from the `env` it is given (not from `process.env`),
-  so a caller that injects an env injects the seam too. It uses `spawnSync` with
+  `{ error: <reason> }`. The seam is `env[SECURITY_SEAM_VAR]` if non-empty, else
+  `process.env[SECURITY_SEAM_VAR]`, so a test module that sets it once in `process.env` covers
+  every caller, including those that inject their own `env` (the runner tests do). It uses
+  `spawnSync` with
   `stdio: ['ignore', 'pipe', 'pipe']` and `timeout: 10_000`. A timeout is `result.error.code ===
   'ETIMEDOUT'`; any other `result.error` is a launch failure; a non-null `result.signal` with no
   error is a failure; then `result.status !== 0`. UTF-8 is decoded with
@@ -134,14 +138,20 @@ error. So `npm test` and CI run the Python tests.
 
 **Node**, in `scripts/review/adapters/adapters.test.mjs`:
 
-- The module sets `process.env.GEMINI_BILLING_SECURITY_BIN` to a missing path at load, and every
-  existing Gemini call's `env` carries that seam, so the existing tests take the environment branch.
+- The module sets `process.env.GEMINI_BILLING_SECURITY_BIN` to
+  `/nonexistent/gemini-billing-test/security` at load, so every existing Gemini call takes the
+  environment branch whatever `env` it passes.
+- `loadKey` takes the seam from `env` over `process.env`, and from `process.env` when `env` lacks it.
 - `loadKey` cases mirroring the Python list, with a fake `spawnSyncImpl`/`lstatImpl` (no real
   process): argv and options (`stdio[0] === 'ignore'`, `timeout`), keychain wins over env, every
   refusal, no fallback, the env branch.
 - `run()`: a refusal returns exit 2 and never calls `fetchImpl`; the reason contains neither the
   value nor the fake's stderr.
 - Parity: `KEYCHAIN_SERVICE` and `SECURITY_SEAM_VAR` appear verbatim in `gemini_review.py`.
+
+**Node**, in `scripts/review/runner.test.mjs`: it reaches the Gemini adapter through the runner
+with `env: { GEMINI_API_KEY: 'KEY123' }` (the completeness and `--reviewer gemini` tests). It sets
+the same `process.env` seam at load, so those tests stay on the environment branch.
 
 ### 4.4 Docs
 
@@ -162,9 +172,8 @@ copy). Each must turn at least one test red, in the language it applies to:
 | 6 | `security` by relative name | argv test |
 | 7 | Wrong service name | argv / parity test |
 | 8 | Read the env first when both are present | keychain-wins test |
-
 | 9 | Python: `setUpModule` no longer sets the seam | isolation guard |
-| 10 | Node: the Gemini test helper no longer adds the seam to `env` | isolation test |
+| 10 | Node: `adapters.test.mjs` or `runner.test.mjs` no longer sets the seam | isolation test in that module |
 
 **Seam isolation** has its own tests, so rows 9 and 10 can redden without the sabotage run
 touching the real keychain:
@@ -172,9 +181,10 @@ touching the real keychain:
 - Python: `setUpModule` also patches `subprocess.run` with a wrapper that fails the test if
   `argv[0]` is `/usr/bin/security`, and delegates otherwise; a module-level test asserts the seam
   is set to the missing path. Row 9 reddens that test, and the guard stops any real read.
-- Node: every `gemini.run()` call in the tests goes through one helper that adds the seam to the
-  `env` it passes; a test asserts that helper's env carries it. `loadKey` tests use fakes only, so
-  they never start a process.
+- Node: `adapters.test.mjs` and `runner.test.mjs` each assert, before their first Gemini call,
+  that `process.env.GEMINI_BILLING_SECURITY_BIN` is the missing path, and exit non-zero at once
+  if not, so row 10 fails before any real read. `loadKey` tests use fakes only, so they never
+  start a process.
 
 The table and its results go in the PR.
 
