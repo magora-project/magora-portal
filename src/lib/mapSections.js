@@ -182,3 +182,9 @@ export function todayQueries(supabase, todayStart, minConfidence) {
     sessions: () => supabase.from('public_listen_sessions').select('*').order('started_at', { ascending: false }).limit(50),
   }
 }
+
+// A copy of a section query map whose ACI read sends nothing and settles empty, for a page that shows
+// no ACI. The loader still gets every MAP_SECTIONS entry, so it settles all of them.
+export function withoutAci(queries) {
+  return { ...queries, aci: () => Promise.resolve({ data: [], error: null }) }
+}

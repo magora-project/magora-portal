@@ -19,6 +19,7 @@ import * as sections from './mapSections.js'
 // Read through the namespace so a missing export fails its own tests, not the whole file.
 const readTodaySpecies = (...a) => sections.readTodaySpecies(...a)
 const todayQueries = (...a) => sections.todayQueries(...a)
+const withoutAci = (...a) => sections.withoutAci(...a)
 // The plan's values, as literals, so a changed export fails the pinning asserts below.
 const TODAY_PAGE_SIZE = 1000
 const TODAY_MAX_PAGES = 20
@@ -322,4 +323,26 @@ test('todayQueries builds every section', async () => {
   assert.equal(res.data.length, 3)
   assert.equal(client.queries[0].table, 'detections')
   assert.deepEqual(callsOf(client.queries[0], 'order'), [['order', 'id', { ascending: true }]])
+})
+
+test('withoutAci keeps every section and never reads aci_logs', async () => {
+  const tables = async q => {
+    const client = fakeClient(makeRows(3))
+    const built = q(client)
+    const results = {}
+    for (const name of MAP_SECTIONS) results[name] = await built[name]()
+    return { tables: client.queries.map(x => x.table), results, built }
+  }
+  // Control: the full map does read aci_logs, so the absence below is the guard's doing.
+  const full = await tables(c => todayQueries(c, todayStart, 0.3))
+  assert.ok(full.tables.includes('aci_logs'))
+
+  let original
+  const lean = await tables(c => { original = todayQueries(c, todayStart, 0.3); return withoutAci(original) })
+  assert.deepEqual(Object.keys(lean.built), MAP_SECTIONS)
+  assert.ok(!lean.tables.includes('aci_logs'))
+  assert.deepEqual(lean.results.aci, { data: [], error: null })
+  // Every other section still sends its own query, and the map it was given is not changed.
+  assert.deepEqual(lean.tables, full.tables.filter(t => t !== 'aci_logs'))
+  assert.notEqual(original.aci, lean.built.aci)
 })

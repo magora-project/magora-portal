@@ -4,7 +4,7 @@ import { useAuth } from './auth'
 import { postInsight } from './insightClient'
 import { useEcosystemInsight, useSessionInsight } from './useEcosystemInsight'
 import { subscribeQueuedListens } from './listenQueue'
-import { createMapSectionLoader, nextNodes, nodeCountForTabs, nodeInsightRequest, showFeedTabs, todayQueries } from './mapSections'
+import { createMapSectionLoader, nextNodes, nodeCountForTabs, nodeInsightRequest, showFeedTabs, todayQueries, withoutAci } from './mapSections'
 import { countSpecies } from './speciesKey'
 import { buildFeedItems } from './feedItems'
 
@@ -110,9 +110,7 @@ export function useTodayFeed({ withAci = false } = {}) {
     // Each section updates as soon as its own query settles (#64), so a slow nodes query no
     // longer holds the feed, the species count and the ACI logs on their loading state.
     const queries = todayQueries(supabase, todayStart, MIN_CONFIDENCE)
-    // Without the ACI read, the loader still gets every MAP_SECTIONS entry; this one sends nothing.
-    if (!withAci) queries.aci = () => Promise.resolve({ data: [], error: null })
-    loadSections(queries)
+    loadSections(withAci ? queries : withoutAci(queries))
   }, [loadSections, withAci])
 
   useEffect(() => {
