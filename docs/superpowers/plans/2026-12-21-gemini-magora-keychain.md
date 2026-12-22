@@ -59,7 +59,7 @@
     - `test_unlaunchable_seam_refuses`: fake with `mode=0o600`.
     - `test_nothing_is_printed`: for success and each refusal above, with `contextlib.redirect_stdout/stderr` around `load_key()`, both buffers are empty; the fake also writes `SECRET-STDERR` to its stderr, and no exception message contains it or the value.
   - `class TestMain`: `test_main_returns_2_and_sends_nothing`: fake exits 44, `gemini_review.run_once` patched to fail the test if called, stdin patched to a one-line diff; `main(["t"]) == 2`; stderr names `gemini-magora` and does not contain the env key.
-- [ ] **Step 2: Write the shim** `scripts/review/gemini_review_py.test.mjs`: `spawnSync('python3', ['-I', '-m', 'unittest', 'discover', '-s', 'scripts/review', '-t', 'scripts/review', '-p', 'test_gemini_review.py', '-v'], { cwd: <repo root from import.meta.url>, stdio: 'inherit' })`; `process.exit(1)` when `r.error` or `r.status !== 0`. Check that `-I` still imports `gemini_review` (discover puts `-s` on `sys.path`).
+- [ ] **Step 2: Write the shim** `scripts/review/gemini_review_py.test.mjs`: on `process.platform === 'win32'` it prints `SKIPPED on win32: the Python key tests use sh fakes; they run on ubuntu CI and on a Mac` and exits 0 (CI's `test` job runs `npm test` on ubuntu-latest and windows-latest; the keychain branch is macOS-only). Elsewhere: `spawnSync('python3', ['-I', '-m', 'unittest', 'discover', '-s', 'scripts/review', '-t', 'scripts/review', '-p', 'test_gemini_review.py', '-v'], { cwd: <repo root from import.meta.url>, stdio: 'inherit' })`; `process.exit(1)` when `r.error` or `r.status !== 0`. Check that `-I` still imports `gemini_review` (discover puts `-s` on `sys.path`).
 - [ ] **Step 3: Run it** (`npm test`). Expected: FAIL in the shim: `ImportError` for `KeyUnavailable` / `load_key`.
 - [ ] **Step 4: Implement** in `scripts/review/gemini_review.py`: the Interfaces names, copied from B1 with "Method Project" → "Magora Project" and the service `gemini-magora`. `load_key()` treats an empty seam as unset (`os.environ.get(SECURITY_SEAM_VAR) or SECURITY_BIN`). In `main()`, replace the `os.environ.get("GEMINI_API_KEY")` block with `try: key = load_key()` / `except KeyUnavailable as exc: print(exc, file=sys.stderr); return 2`, at the same place (before stdin is read). Docstring line 13 names the keychain item on a Mac, else `GEMINI_API_KEY`. Keep B1's `nosemgrep` comment on the `subprocess.run`.
 - [ ] **Step 5: Run it** (`npm test`). Expected: PASS, the shim lists every test above as `ok`.
@@ -76,7 +76,7 @@
 
 **Interfaces:**
 - Consumes: Task 1's `KEYCHAIN_SERVICE` and `SECURITY_SEAM_VAR` literals in `gemini_review.py` (parity test).
-- Produces: from `gemini.mjs`, `KEYCHAIN_SERVICE = 'gemini-magora'`, `SECURITY_SEAM_VAR = 'GEMINI_BILLING_SECURITY_BIN'`, `SECURITY_BIN = '/usr/bin/security'`, `SECURITY_TIMEOUT_MS = 10_000`, `loadKey({ env = process.env, spawnSyncImpl = spawnSync, lstatImpl = lstatSync } = {}) -> { key: string } | { error: string }`.
+- Produces: from `gemini.mjs`, `KEYCHAIN_SERVICE = 'gemini-magora'`, `SECURITY_SEAM_VAR = 'GEMINI_BILLING_SECURITY_BIN'`, `SECURITY_BIN = '/usr/bin/security'`, `SECURITY_TIMEOUT_MS = 10_000`, `loadKey({ env = process.env, spawnSyncImpl = spawnSync, lstatImpl = lstatSync } = {}) -> { key: string } | { error: string }`. `run()` gains optional `spawnSyncImpl` and `lstatImpl`, passed through to `loadKey` (test injection, like `fetchImpl`).
 
 - [ ] **Step 1: Write the failing tests.**
   - `adapters.test.mjs`, at the top before the imports run any Gemini call: `process.env.GEMINI_BILLING_SECURITY_BIN = '/nonexistent/gemini-billing-test/security'`, then `if (process.env.GEMINI_BILLING_SECURITY_BIN !== '/nonexistent/gemini-billing-test/security') { console.error('seam not set'); process.exit(1) }` guarding the first Gemini call; plus `ok('gemini tests: the seam points at a missing path', ...)`.
@@ -88,8 +88,8 @@
     - env branch (lstat throws): returns `env.GEMINI_API_KEY` trimmed; unset refuses; `'a\nb'` refuses.
     - seam precedence: `env` seam over `process.env` seam; `process.env` seam when `env` lacks it; `env` seam `''` falls through to `process.env`; with both empty, `lstatImpl` is called with `/usr/bin/security`.
     - no reason string contains `k-abc`, `SECRET-STDERR`, or the env key.
-  - `run()`: with a refusing `loadKey` (fake via a seam path that exists: a temp file with mode 0o600, so the real `spawnSync` fails to launch it), `exitCode === 2`, `fetchCalls.length === 0`, `stderr` names `gemini-magora`.
-  - Parity: `readFileSync('../gemini_review.py')` includes `KEYCHAIN_SERVICE = "gemini-magora"` and `SECURITY_SEAM_VAR = "GEMINI_BILLING_SECURITY_BIN"`.
+  - `run()`: passed `lstatImpl` that finds the seam and `fakeSpawn({ status: 44 })`, `exitCode === 2`, `fetchCalls.length === 0`, `stderr` names `gemini-magora`. No real process starts, so it runs the same on Windows.
+  - Parity: `readFileSync(new URL('../gemini_review.py', import.meta.url), 'utf8')` (as the existing DEFAULT_MODEL parity test does; never a cwd-relative path) includes `KEYCHAIN_SERVICE = "gemini-magora"` and `SECURITY_SEAM_VAR = "GEMINI_BILLING_SECURITY_BIN"`.
   - The existing `gemini: a missing key fails before any request` test keeps its assertion `/GEMINI_API_KEY/` (env branch).
 - [ ] **Step 2: Run it** (`npm test`). Expected: FAIL: `gemini.loadKey is not a function`.
 - [ ] **Step 3: Implement `loadKey` in `scripts/review/adapters/gemini.mjs`** per spec §4.2: seam = `env[SECURITY_SEAM_VAR] || process.env[SECURITY_SEAM_VAR] || SECURITY_BIN`; branch on `lstatImpl(security)` not throwing; refusal order: `error.code === 'ETIMEDOUT'`, other `error`, `signal`, `status !== 0`, `TextDecoder('utf-8', { fatal: true })` throws, empty after `trim()`, then the check. Reasons start `No Gemini key for the Magora Project (keychain service gemini-magora): ` and end `Nothing was sent. Value withheld.` In `run()`, call it first and return `result({ exitCode: 2, stderr: error })` on refusal; `redact` uses the loaded key. Rewrite the header comment's key sentence.
@@ -105,6 +105,9 @@
 - existing: `scripts/review/adapters/adapters.test.mjs`
 - existing: `scripts/review/runner.test.mjs`
 - command: `npm test`
+
+**Interfaces:**
+- Consumes: Tasks 1 and 2 as committed. Produces nothing new unless a row stays green.
 
 - [ ] **Step 1:** For each row of spec §5 (1-8 in both languages where they apply, 9 in Python, 10 in each Node test module), copy the target file to a `mktemp` path, apply the mutation, run `npm test`, record the failing test names, restore from the copy, and confirm with `cmp -s` that the file is back.
 - [ ] **Step 2:** Every row must redden at least one named test. A row that stays green is a test gap: add the missing test in the owning task's file, commit it (`test(review): ...`), and re-run that row.
