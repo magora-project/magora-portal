@@ -54,8 +54,8 @@ Both callers implement the same resolution, B1's `load_key()`:
    absolute path `/usr/bin/security`. The variable is a test seam (same name as B1 and
    claude-config); it replaces the binary run **and** the path whose existence picks the branch.
    Accepted residual (as in B1): a stray production export redirects the binary.
-2. **Keychain branch**, when that path exists (`lexists` / `lstatSync`, so a dangling link also
-   counts): run `[security, "find-generic-password", "-w", "-s", "gemini-magora"]`, stdin closed,
+2. **Keychain branch**, when that path exists (`os.lstat` / `lstatSync` succeeds, so a dangling
+   link also counts): run `[security, "find-generic-password", "-w", "-s", "gemini-magora"]`, stdin closed,
    stdout and stderr captured, timeout 10 s. The lookup matches the service only, across the
    keychain search list (claude-config spec §3). It refuses, with no fallback to
    `GEMINI_API_KEY`, when:
@@ -66,7 +66,10 @@ Both callers implement the same resolution, B1's `load_key()`:
    - the value is empty after stripping surrounding whitespace;
    - the value fails the check in item 4.
 3. **Environment branch**, when that path does not exist: the value is `GEMINI_API_KEY`, stripped.
-   Unset or empty refuses.
+   Unset or empty refuses. "Does not exist" means the `lstat` of the path failed with `ENOENT` or
+   `ENOTDIR` (`FileNotFoundError` / `NotADirectoryError` in Python). Any other `lstat` failure
+   (for example `EACCES` or `EIO`) leaves the path's existence unknown, so it refuses with exit 2
+   and never reads `GEMINI_API_KEY` *(amendment 2026-12-22, PR #139 review)*.
 4. **Check** (`_check`, both branches): the value is refused if it contains any whitespace
    character, or any character outside latin-1. The key goes into an HTTP header; a newline would
    inject one.
@@ -126,6 +129,9 @@ includes the value, nor anything `security` printed on stdout or stderr.
      not the value;
   8. environment branch (seam at a missing path): `GEMINI_API_KEY` used, unset refuses;
   9. an unlaunchable seam (exists, not executable) refuses;
+  9a. an `lstat` failure other than absence (a patched `os.lstat` raising `PermissionError`)
+      refuses with `GEMINI_API_KEY` set and runs nothing; `NotADirectoryError` takes the
+      environment branch *(amendment 2026-12-22)*;
   10. no output: on success and on every refusal, captured stdout and stderr (through `load_key()`
       and through `main()`) contain neither the value nor what the fake printed on stderr.
 - `main()` returns 2 on `KeyUnavailable` and sends nothing (the transport is patched to fail the
@@ -144,7 +150,8 @@ error. So `npm test` and CI run the Python tests.
 - `loadKey` takes the seam from `env` over `process.env`, and from `process.env` when `env` lacks it.
 - `loadKey` cases mirroring the Python list, with a fake `spawnSyncImpl`/`lstatImpl` (no real
   process): argv and options (`stdio[0] === 'ignore'`, `timeout`), keychain wins over env, every
-  refusal, no fallback, the env branch.
+  refusal, no fallback, the env branch. An `lstatImpl` error with code `EACCES`, or with no code,
+  refuses without spawning; `ENOTDIR` takes the env branch *(amendment 2026-12-22)*.
 - `run()`: a refusal returns exit 2 and never calls `fetchImpl`; the reason contains neither the
   value nor the fake's stderr.
 - Parity: `KEYCHAIN_SERVICE` and `SECURITY_SEAM_VAR` appear verbatim in `gemini_review.py`.
@@ -174,12 +181,15 @@ copy). Each must turn at least one test red, in the language it applies to:
 | 8 | Read the env first when both are present | keychain-wins test |
 | 9 | Python: `setUpModule` no longer sets the seam | isolation guard |
 | 10 | Node: `adapters.test.mjs` or `runner.test.mjs` no longer sets the seam | isolation test in that module |
+| 11 | Any `lstat` failure selects the environment branch (both languages) | `lstat`-error tests (9a, Node) *(amendment 2026-12-22)* |
 
 **Seam isolation** has its own tests, so rows 9 and 10 can redden without the sabotage run
 touching the real keychain:
 
 - Python: `setUpModule` also patches `subprocess.run` with a wrapper that fails the test if
-  `argv[0]` is `/usr/bin/security`, and delegates otherwise; a module-level test asserts the seam
+  `argv[0]` is `/usr/bin/security` or is not an absolute path (so a bare `security`, as in row 6,
+  can never resolve through `PATH` to the real binary; amendment 2026-12-22), and delegates
+  otherwise; a module-level test asserts the seam
   is set to the missing path. Row 9 reddens that test, and the guard stops any real read.
 - Node: `adapters.test.mjs` and `runner.test.mjs` each assert, before their first Gemini call,
   that `process.env.GEMINI_BILLING_SECURITY_BIN` is the missing path, and exit non-zero at once
