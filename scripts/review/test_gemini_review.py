@@ -122,14 +122,19 @@ class TestKeyResolution(unittest.TestCase):
         seen: list = []
         current = gr.subprocess.run
 
+        opts: list = []
+
         def spy(argv, *a, **kw):
             seen.append(argv[0])
+            opts.append(kw)
             return current(argv, *a, **kw)
 
         with unittest.mock.patch.object(gr.subprocess, "run", spy):
             self.assertEqual(self._quiet_load(), "k-abc")
         self.assertEqual(seen, [os.path.join(d, "security")])
         self.assertTrue(os.path.isabs(seen[0]))
+        # stdin closed, so a keychain prompt can never read from the terminal.
+        self.assertIs(opts[0].get("stdin"), subprocess.DEVNULL)
 
     def test_keychain_wins_over_the_environment(self) -> None:
         _fake_security(self, b"k-abc")
@@ -302,6 +307,7 @@ class TestMain(unittest.TestCase):
                 self.assertNotIn(secret, stream)
         self.assertEqual(out.getvalue(), "")
         self.assertIn("No Gemini key", err.getvalue())
+        self.assertIn("gemini-magora", err.getvalue())
 
     def test_every_refusal_returns_2_sends_nothing_and_leaks_nothing(self) -> None:
         v = self.VALUE.encode()
