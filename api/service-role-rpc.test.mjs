@@ -105,6 +105,30 @@ test('insight-batch.js sbRpc rejects a non-JSON body', () =>
     await assert.rejects(batchRpc('claim_node_insights', {}))
   }))
 
+test('_pulse/db.js sbRpc resolves null on 204 with an empty body', () =>
+  withReply(null, 204, async () => {
+    assert.equal(await pulseRpc('set_pulse_narrative', {}), null)
+  }))
+
+test('_pulse/db.js sbRpc resolves null on 200 with an empty body', () =>
+  withReply('', 200, async () => {
+    assert.equal(await pulseRpc('set_pulse_narrative', {}), null)
+  }))
+
+test('_pulse/db.js sbRpc parses JSON replies', async () => {
+  await withReply('[]', 200, async () => {
+    assert.deepEqual(await pulseRpc('upsert_pulse', {}), [])
+  })
+  await withReply('{"a":1}', 200, async () => {
+    assert.deepEqual(await pulseRpc('upsert_pulse', {}), { a: 1 })
+  })
+})
+
+test('_pulse/db.js sbRpc rejects a non-JSON body', () =>
+  withReply('oops', 200, async () => {
+    await assert.rejects(pulseRpc('upsert_pulse', {}))
+  }))
+
 test('_pulse/db.js reads stay on the anon key', async () => {
   await withEnv(FULL, async calls => {
     await pulseFetch('pulses?select=id', true)
