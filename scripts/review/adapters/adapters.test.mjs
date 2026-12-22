@@ -287,6 +287,9 @@ ok('gemini: a missing key fails before any request', noKey.exitCode !== 0 && /GE
   const before = fetchCalls.length
   const refused = await gemini.run({ prompt: 'p', timeoutMs: 1000, env: { GEMINI_BILLING_SECURITY_BIN: SEAM, GEMINI_API_KEY: ENVKEY }, fetchImpl: fetchWith(streamStop), spawnSyncImpl: fakeSpawn({ status: 44 }), lstatImpl: lstatFinds(SEAM) })
   ok('gemini run: a keychain refusal is exit 2, names gemini-magora, sends nothing', refused.exitCode === 2 && /gemini-magora/.test(refused.stderr) && fetchCalls.length === before && !refused.stderr.includes(ENVKEY))
+  // The key check comes before the size check: an over-cap input still refuses on the key, not the size.
+  const refusedOverCap = await gemini.run({ prompt: 'p', diffBytes: 400_001, timeoutMs: 1000, env: { GEMINI_BILLING_SECURITY_BIN: SEAM, GEMINI_API_KEY: ENVKEY }, fetchImpl: fetchWith(streamStop), spawnSyncImpl: fakeSpawn({ status: 44 }), lstatImpl: lstatFinds(SEAM) })
+  ok('gemini run: the key refusal precedes the size check', refusedOverCap.exitCode === 2 && /security exited 44/.test(refusedOverCap.stderr) && !/400000/.test(refusedOverCap.stderr) && fetchCalls.length === before)
   const viaKc = await gemini.run({ prompt: 'p', timeoutMs: 1000, env: { GEMINI_BILLING_SECURITY_BIN: SEAM }, fetchImpl: fetchWith(streamStop), spawnSyncImpl: fakeSpawn({ stdout: Buffer.from('KC-KEY\n') }), lstatImpl: lstatFinds(SEAM) })
   ok('gemini run: the keychain key is the one sent', viaKc.exitCode === 0 && fetchCalls[fetchCalls.length - 1].init.headers['x-goog-api-key'] === 'KC-KEY')
   ok('gemini parity: the Python source carries the same service and seam names', (() => { const py = readFileSync(new URL('../gemini_review.py', import.meta.url), 'utf8'); return py.includes('KEYCHAIN_SERVICE = "gemini-magora"') && py.includes('SECURITY_SEAM_VAR = "GEMINI_BILLING_SECURITY_BIN"') })())

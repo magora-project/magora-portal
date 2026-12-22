@@ -68,7 +68,8 @@ def _fake_security(test: unittest.TestCase, value: bytes | None = None,
                 fh.write(value)
         script = ('printf "%s\\n" "$@" > "' + d + '/argv"\n'
                   'echo SECRET-STDERR >&2\n'
-                  '[ "$4" = "gemini-magora" ] && [ -f "' + store + '" ] || exit 44\n'
+                  '[ "$#" -eq 4 ] && [ "$1" = "find-generic-password" ] && [ "$2" = "-w" ] '
+                  '&& [ "$3" = "-s" ] && [ "$4" = "gemini-magora" ] && [ -f "' + store + '" ] || exit 44\n'
                   'cat "' + store + '"\n'
                   'printf "\\n"\n')
     path = os.path.join(d, "security")
@@ -237,6 +238,13 @@ class TestKeyResolution(unittest.TestCase):
                 self.assertEqual((out.getvalue(), err.getvalue()), ("", ""))
 
 
+class _UnreadableStdin(io.StringIO):
+    """stdin that fails the test if read: main() must refuse before reading the diff."""
+
+    def read(self, *a, **kw):  # noqa: D401
+        raise AssertionError("main() read stdin before refusing on the key")
+
+
 class TestMain(unittest.TestCase):
     ENV_KEY = "env-key-SENTINEL"
     VALUE = "VALUE-SENTINEL"
@@ -252,7 +260,7 @@ class TestMain(unittest.TestCase):
             calls: list = []
             out, err = io.StringIO(), io.StringIO()
             with unittest.mock.patch.object(gr, "run_once", lambda *a, **kw: calls.append(a)), \
-                 unittest.mock.patch("sys.stdin", io.StringIO("diff --git a/x b/x\n")), \
+                 unittest.mock.patch("sys.stdin", _UnreadableStdin()), \
                  contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
                 rc = gr.main(["t"])
         self.assertEqual(rc, 2)
