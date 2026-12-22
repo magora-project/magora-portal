@@ -160,6 +160,15 @@ class TestKeyResolution(unittest.TestCase):
     def test_non_latin1_refuses_in_both_branches(self) -> None:
         self._both_branches("SENT\u4e2d")
 
+    def test_python_isspace_chars_are_internal_whitespace(self) -> None:
+        # U+0085 and U+001F are whitespace to str.isspace(); the Node port pins the same set.
+        self._both_branches("SENT\u0085SENT")
+        self._both_branches("SENT\u001fSENT")
+
+    def test_a_leading_bom_is_not_stripped_and_is_refused(self) -> None:
+        # U+FEFF is not isspace(), so strip() keeps it, and it is above latin-1.
+        self._both_branches("\ufeffSENT")
+
     def test_environment_branch_uses_GEMINI_API_KEY(self) -> None:
         os.environ["GEMINI_API_KEY"] = "env-key"
         self.assertEqual(self._quiet_load(), "env-key")

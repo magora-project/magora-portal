@@ -216,20 +216,27 @@ ok('gemini: a missing key fails before any request', noKey.exitCode !== 0 && /GE
   ok('gemini loadKey: the keychain wins over GEMINI_API_KEY', good.r.key !== ENVKEY)
 
   const refusals = {
-    'status 44': { status: 44 },
-    'ETIMEDOUT': { error: { code: 'ETIMEDOUT' }, status: null },
-    'EACCES': { error: { code: 'EACCES' }, status: null },
-    'SIGKILL': { signal: 'SIGKILL', status: null },
-    'non-UTF-8': { stdout: Buffer.from([0xff, 0xfe]) },
-    'empty': { stdout: Buffer.from('\n') },
-    'internal space': { stdout: Buffer.from('a b\n') },
-    'latin-1 failure': { stdout: Buffer.from('kéy€\n') },
+    'status 44': [{ status: 44 }, /security exited 44/],
+    'ETIMEDOUT': [{ error: { code: 'ETIMEDOUT' }, status: null }, /timed out/],
+    'EACCES': [{ error: { code: 'EACCES' }, status: null }, /could not be run \(EACCES\)/],
+    'SIGKILL': [{ signal: 'SIGKILL', status: null }, /killed \(SIGKILL\)/],
+    'non-UTF-8': [{ stdout: Buffer.from([0xff, 0xfe]) }, /not UTF-8/],
+    'empty': [{ stdout: Buffer.from('\n') }, /item is empty/],
+    'whitespace-only': [{ stdout: Buffer.from(' \u0085\n') }, /item is empty/],
+    'internal space': [{ stdout: Buffer.from('SENT1 SENT2\n') }, /internal whitespace.*length=11/],
+    'internal U+0085': [{ stdout: Buffer.from('SENT1\u0085SENT2\n') }, /internal whitespace.*length=11/],
+    'internal U+001F': [{ stdout: Buffer.from('SENT1\u001fSENT2\n') }, /internal whitespace.*length=11/],
+    'latin-1 failure': [{ stdout: Buffer.from('SENT\u20ac\u00e9\n') }, /cannot be sent in an HTTP header.*length=6/],
+    'leading U+FEFF (not stripped, above latin-1)': [{ stdout: Buffer.from('\ufeffSENTkey\n') }, /cannot be sent in an HTTP header.*length=8/],
+    'an error beats a valid status and stdout': [{ error: { code: 'EACCES' }, status: 0, stdout: Buffer.from('SENTkey\n') }, /could not be run \(EACCES\)/],
+    'ETIMEDOUT beats a valid status and stdout': [{ error: { code: 'ETIMEDOUT' }, status: 0, stdout: Buffer.from('SENTkey\n') }, /timed out/],
+    'a signal beats a valid status and stdout': [{ signal: 'SIGKILL', status: 0, stdout: Buffer.from('SENTkey\n') }, /killed \(SIGKILL\)/],
   }
-  for (const [name, o] of Object.entries(refusals)) {
+  for (const [name, [o, cause]] of Object.entries(refusals)) {
     const { r } = kc(o)
-    ok(`gemini loadKey: keychain ${name} refuses, no env fallback`, r.key === undefined && typeof r.error === 'string' && /gemini-magora/.test(r.error) && !r.error.includes(ENVKEY) && !r.error.includes('k-abc') && !r.error.includes('SECRET-STDERR'))
+    const bad = ['k-abc', 'SECRET-STDERR', ENVKEY, 'SENT'].some((v) => (r.error ?? '').includes(v))
+    ok(`gemini loadKey: keychain ${name} refuses with its own cause, no env fallback, nothing withheld leaks`, r.key === undefined && typeof r.error === 'string' && /gemini-magora/.test(r.error) && cause.test(r.error) && !bad)
   }
-  ok('gemini loadKey: a latin-1 failure and a space both report the length', /length=/.test(kc(refusals['latin-1 failure']).r.error) && /length=/.test(kc(refusals['internal space']).r.error))
   ok('gemini loadKey: a refusal ends "Nothing was sent. Value withheld."', kc({ status: 44 }).r.error.endsWith('Nothing was sent. Value withheld.'))
 
   const envOnly = (env) => gemini.loadKey({ env, spawnSyncImpl: fakeSpawn(), lstatImpl: lstatNone })
@@ -239,6 +246,32 @@ ok('gemini: a missing key fails before any request', noKey.exitCode !== 0 && /GE
   ok('gemini loadKey: the env branch with no key refuses, naming GEMINI_API_KEY', unset.key === undefined && /GEMINI_API_KEY/.test(unset.error))
   const nl = envOnly({ GEMINI_API_KEY: 'a\nb' })
   ok('gemini loadKey: the env branch refuses internal whitespace without echoing it', nl.key === undefined && /length=3/.test(nl.error) && !nl.error.includes('a\nb'))
+
+  for (const [name, v, cause] of [['non-latin-1', 'SENT\u20ac', /HTTP header.*length=5/], ['U+0085', 'SENT1\u0085SENT2', /internal whitespace.*length=11/], ['U+001F', 'SENT1\u001fSENT2', /internal whitespace.*length=11/], ['leading U+FEFF', '\ufeffSENT', /HTTP header.*length=5/]]) {
+    const r = envOnly({ GEMINI_API_KEY: v })
+    ok(`gemini loadKey: the env branch refuses ${name} without echoing it`, r.key === undefined && cause.test(r.error) && !r.error.includes('SENT'))
+  }
+  ok('gemini loadKey: the env branch strips Python whitespace at the edges (U+0085, U+001F) but not U+FEFF', envOnly({ GEMINI_API_KEY: '\u0085\u001fabc\u001f' }).key === 'abc' && envOnly({ GEMINI_API_KEY: '\ufeffabc' }).key === undefined)
+  ok('gemini loadKey: a keychain value is not BOM-stripped by the decoder', kc({ stdout: Buffer.from('\ufeffabc\n') }).r.key === undefined)
+
+  // nothing reaches stdout, stderr or the console, for the success and for every refusal (spec §5)
+  const capture = async (fn) => {
+    const written = []
+    const ow = process.stdout.write, ew = process.stderr.write
+    const cl = { log: console.log, error: console.error, warn: console.warn, info: console.info, debug: console.debug }
+    process.stdout.write = (c) => { written[written.length] = String(c); return true }
+    process.stderr.write = (c) => { written[written.length] = String(c); return true }
+    for (const k of Object.keys(cl)) console[k] = (...a) => { written[written.length] = a.join(' ') }
+    try { await fn() } finally { process.stdout.write = ow; process.stderr.write = ew; Object.assign(console, cl) }
+    return written.join('')
+  }
+  for (const [name, o] of [['success', {}], ...Object.entries(refusals).map(([n, [x]]) => [n, x])]) {
+    let ret, ran
+    const w1 = await capture(() => { ret = kc({ stdout: Buffer.from('k-abc\n'), ...o }).r })
+    ok(`gemini loadKey: writes nothing to stdout, stderr or the console (${name})`, w1 === '')
+    const w2 = await capture(async () => { ran = await gemini.run({ prompt: 'p', timeoutMs: 1000, env: { GEMINI_BILLING_SECURITY_BIN: SEAM, GEMINI_API_KEY: ENVKEY }, fetchImpl: fetchWith(streamStop), spawnSyncImpl: fakeSpawn({ stdout: Buffer.from('k-abc\n'), ...o }), lstatImpl: lstatFinds(SEAM) }) })
+    ok(`gemini run: writes nothing and returns neither the value nor SECRET-STDERR (${name})`, w2 === '' && !`${ran.stdout}${ran.stderr}`.includes('k-abc') && !`${ran.stdout}${ran.stderr}`.includes('SECRET-STDERR') && !`${ran.stdout}${ran.stderr}`.includes(ENVKEY))
+  }
 
   // seam precedence: env, then process.env, then /usr/bin/security
   const probe = (env) => { const l = lstatFinds('/never'); gemini.loadKey({ env, spawnSyncImpl: fakeSpawn(), lstatImpl: l }); return l.seen[0] }

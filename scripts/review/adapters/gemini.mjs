@@ -23,11 +23,19 @@ export const KEYCHAIN_SERVICE = 'gemini-magora'
 // whose existence picks the keychain branch.
 export const SECURITY_SEAM_VAR = 'GEMINI_BILLING_SECURITY_BIN'
 
+// The characters Python's str.isspace() accepts (derived with Python 3.15.2:
+// [hex(i) for i in range(0x110000) if chr(i).isspace()]). JS \s and trim() differ (they miss U+001C-U+001F and
+// U+0085 and include U+FEFF), and load_key() uses str.strip() and isspace(), so both are derived from this one set.
+export const PY_SPACE_CLASS = '[\\u0009-\\u000D\\u001C-\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]'
+const PY_SPACE = new RegExp(PY_SPACE_CLASS)
+const PY_EDGE = new RegExp(`^${PY_SPACE_CLASS}+|${PY_SPACE_CLASS}+$`, 'gu')
+export const pyStrip = (v) => String(v).replace(PY_EDGE, '')
+
 const unavailable = (reason) => ({ error: `No Gemini key for the Magora Project (keychain service ${KEYCHAIN_SERVICE}): ${reason}. Nothing was sent. Value withheld.` })
 
 // The key goes into a request header: refuse whitespace and anything outside latin-1. Carries the length only.
 const checkKey = (value) => {
-  if (/\s/.test(value)) return unavailable(`the key contains internal whitespace, probably pasted with a line break (length=${value.length})`)
+  if (PY_SPACE.test(value)) return unavailable(`the key contains internal whitespace, probably pasted with a line break (length=${value.length})`)
   for (const ch of value) if (ch.codePointAt(0) > 0xff) return unavailable(`the key contains characters that cannot be sent in an HTTP header (length=${[...value].length})`)
   return { key: value }
 }
@@ -44,11 +52,11 @@ export const loadKey = ({ env = process.env, spawnSyncImpl = spawnSync, lstatImp
     if (r.signal) return unavailable(`the keychain read was killed (${r.signal})`)
     if (r.status !== 0) return unavailable(`the keychain item is missing or unreadable (security exited ${r.status})`)
     let value
-    try { value = new TextDecoder('utf-8', { fatal: true }).decode(r.stdout).trim() } catch { return unavailable('the keychain value is not UTF-8 text') }
+    try { value = pyStrip(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(r.stdout)) } catch { return unavailable('the keychain value is not UTF-8 text') }
     if (!value) return unavailable('the keychain item is empty')
     return checkKey(value)
   }
-  const value = String(env.GEMINI_API_KEY ?? '').trim()
+  const value = pyStrip(env.GEMINI_API_KEY ?? '')
   if (!value) return unavailable('GEMINI_API_KEY is not set. In CI or a cloud session it comes from the environment\'s variables')
   return checkKey(value)
 }
