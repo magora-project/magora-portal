@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "type": "plan",
+  "slot": "plan",
+  "input": {
+    "kind": "blob",
+    "identity": "1d90cc85f57217a84bf6846dd08303420ca53988",
+    "path": "docs/superpowers/plans/2026-12-22-rpc-empty-body.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [],
+  "supersedes": null,
+  "rev": "c6faecf378ef677b7b344087fd47fddc1a61f6ed",
+  "tasks": [
+    "T1",
+    "T2",
+    "T3"
+  ],
+  "createdAt": "2026-12-22T08:28:30.371Z"
+}

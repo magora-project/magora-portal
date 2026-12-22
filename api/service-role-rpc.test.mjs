@@ -31,6 +31,29 @@ async function withEnv(env, fn) {
   }
 }
 
+// Stubs fetch to reply with `new Response(body, { status })` for every request, then runs fn(calls).
+// Generic over which rpc is called, so any sbRpc helper can reuse it.
+async function withReply(body, status, fn) {
+  const saved = Object.fromEntries(ENV_KEYS.map(k => [k, process.env[k]]))
+  const real = globalThis.fetch
+  for (const k of ENV_KEYS) delete process.env[k]
+  Object.assign(process.env, FULL)
+  const calls = []
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), headers: init.headers || {} })
+    return new Response(body, { status })
+  }
+  try {
+    return await fn(calls)
+  } finally {
+    globalThis.fetch = real
+    for (const k of ENV_KEYS) {
+      if (saved[k] === undefined) delete process.env[k]
+      else process.env[k] = saved[k]
+    }
+  }
+}
+
 const FULL = { VITE_SUPABASE_URL: 'https://sb.test', VITE_SUPABASE_ANON_KEY: 'anon-key', SUPABASE_SERVICE_ROLE_KEY: 'service-key' }
 const NO_SERVICE = { VITE_SUPABASE_URL: 'https://sb.test', VITE_SUPABASE_ANON_KEY: 'anon-key' }
 
@@ -56,6 +79,64 @@ for (const [label, rpc, fn] of [
       assert.equal(calls.length, 0)
     })
   })
+}
+
+test('insight-batch.js sbRpc resolves null on 204 with an empty body', () =>
+  withReply(null, 204, async () => {
+    assert.equal(await batchRpc('set_node_detection_insight', {}), null)
+  }))
+
+test('insight-batch.js sbRpc resolves null on 200 with an empty body', () =>
+  withReply('', 200, async () => {
+    assert.equal(await batchRpc('set_node_detection_insight', {}), null)
+  }))
+
+test('insight-batch.js sbRpc parses JSON replies', async () => {
+  await withReply('[]', 200, async () => {
+    assert.deepEqual(await batchRpc('claim_node_insights', {}), [])
+  })
+  await withReply('{"a":1}', 200, async () => {
+    assert.deepEqual(await batchRpc('claim_node_insights', {}), { a: 1 })
+  })
+})
+
+test('insight-batch.js sbRpc rejects a non-JSON body', () =>
+  withReply('oops', 200, async () => {
+    await assert.rejects(batchRpc('claim_node_insights', {}), SyntaxError)
+  }))
+
+test('_pulse/db.js sbRpc resolves null on 204 with an empty body', () =>
+  withReply(null, 204, async () => {
+    assert.equal(await pulseRpc('set_pulse_narrative', {}), null)
+  }))
+
+test('_pulse/db.js sbRpc resolves null on 200 with an empty body', () =>
+  withReply('', 200, async () => {
+    assert.equal(await pulseRpc('set_pulse_narrative', {}), null)
+  }))
+
+test('_pulse/db.js sbRpc parses JSON replies', async () => {
+  await withReply('[]', 200, async () => {
+    assert.deepEqual(await pulseRpc('upsert_pulse', {}), [])
+  })
+  await withReply('{"a":1}', 200, async () => {
+    assert.deepEqual(await pulseRpc('upsert_pulse', {}), { a: 1 })
+  })
+})
+
+test('_pulse/db.js sbRpc rejects a non-JSON body', () =>
+  withReply('oops', 200, async () => {
+    await assert.rejects(pulseRpc('upsert_pulse', {}), SyntaxError)
+  }))
+
+for (const [label, rpc, fn] of [
+  ['insight-batch.js sbRpc', batchRpc, 'set_node_detection_insight'],
+  ['_pulse/db.js sbRpc', pulseRpc, 'set_pulse_narrative'],
+]) {
+  test(`${label} still throws status and body on a non-2xx reply`, () =>
+    withReply('permission denied', 401, async () => {
+      await assert.rejects(rpc(fn, {}), { message: `rpc ${fn}: 401 permission denied` })
+    }))
 }
 
 test('_pulse/db.js reads stay on the anon key', async () => {
