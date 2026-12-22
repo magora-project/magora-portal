@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Keychain service: `gemini-magora`. Lookup argv after the binary: `find-generic-password -w -s gemini-magora` (service only).
-- Binary: `GEMINI_BILLING_SECURITY_BIN` if set and non-empty, else `/usr/bin/security`. Its existence (`lexists` / `lstatSync`) picks the keychain branch. Node also reads the seam from `process.env` when the passed `env` lacks it.
+- Binary: `GEMINI_BILLING_SECURITY_BIN` if set and non-empty, else `/usr/bin/security`. Its existence (`os.lstat` / `lstatSync` succeeds) picks the keychain branch; only an `ENOENT` or `ENOTDIR` failure (`FileNotFoundError` / `NotADirectoryError`) picks the environment branch, and any other `lstat` failure refuses (spec §3 item 3, amendment 2026-12-22). Node also reads the seam from `process.env` when the passed `env` lacks it.
 - Keychain branch: stdin closed, output captured, timeout 10 s; no fallback to `GEMINI_API_KEY` on any failure.
 - `_check`: refuse any whitespace character, or any character outside latin-1; the message carries the length, never the value.
 - Refusal: Python `main()` prints the reason to stderr and returns 2, nothing sent; Node `run()` returns `{ exitCode: 2, stderr }` before the size check and any request.
@@ -43,7 +43,7 @@
 - Produces: in `gemini_review.py`, `SECURITY_BIN = "/usr/bin/security"`, `SECURITY_TIMEOUT = 10`, `KEYCHAIN_SERVICE = "gemini-magora"`, `SECURITY_SEAM_VAR = "GEMINI_BILLING_SECURITY_BIN"`, `class KeyUnavailable(RuntimeError)`, `_check(value: str) -> str`, `load_key() -> str`. Task 2's parity test greps the first and fourth literals.
 
 - [ ] **Step 1: Write the failing tests** in `scripts/review/test_gemini_review.py`:
-  - `setUpModule`: save `os.environ.get(SEAM)`, set it to `/nonexistent/gemini-billing-test/security`; start a `unittest.mock.patch` of `gemini_review.subprocess.run` with a wrapper that raises `AssertionError("real keychain")` when `argv[0] == "/usr/bin/security"` and otherwise calls the original. `tearDownModule` stops it and restores the seam.
+  - `setUpModule`: save `os.environ.get(SEAM)`, set it to `/nonexistent/gemini-billing-test/security`; start a `unittest.mock.patch` of `gemini_review.subprocess.run` with a wrapper that raises `AssertionError("real keychain")` when `argv[0] == "/usr/bin/security"` or `argv[0]` is not an absolute path (amendment 2026-12-22), and otherwise calls the original. `tearDownModule` stops it and restores the seam.
   - `_fake_security(test, value: bytes | None = None, script: str | None = None, mode=0o700) -> str`: as B1's helper, but serving `-s gemini-magora`; it prints `value` plus `\n`, exits 44 on any other argv, records argv to `<dir>/argv`, patches the seam for that test only.
   - `class TestIsolation`: `test_the_seam_points_at_a_missing_path` asserts `os.environ[SEAM] == "/nonexistent/gemini-billing-test/security"` and `not os.path.lexists(...)`.
   - `class TestKeyResolution`, one test each, asserting the exact behaviour:
@@ -55,7 +55,10 @@
     - `test_non_utf8_refuses`: fake prints `b"\xff\xfe"`.
     - `test_internal_whitespace_refuses_in_both_branches` and `test_non_latin1_refuses_in_both_branches`: message contains `length=` and not the value.
     - `test_environment_branch_uses_GEMINI_API_KEY` and `test_environment_branch_unset_refuses`.
-    - `test_empty_seam_means_the_real_path`: seam `""`, `gemini_review.os.path.lexists` patched to record its argument and return False; asserts the recorded path is `/usr/bin/security`.
+    - `test_empty_seam_means_the_real_path`: seam `""`, `gemini_review.os.lstat` patched to record its argument and raise `FileNotFoundError`; asserts the recorded path is `/usr/bin/security` (amendment 2026-12-22: was `os.path.lexists`).
+    - `test_lstat_error_other_than_absence_refuses` (amendment 2026-12-22): `gemini_review.os.lstat` patched to raise `PermissionError`, `GEMINI_API_KEY=env-key`; raises `KeyUnavailable`, message names `PermissionError` and not `env-key`; the `subprocess.run` guard sees no call.
+    - `test_not_a_directory_is_absence` (amendment 2026-12-22): `os.lstat` patched to raise `NotADirectoryError`, `GEMINI_API_KEY=env-key`; returns `env-key`.
+    - `test_the_guard_refuses_a_relative_executable` (amendment 2026-12-22, `TestIsolation`): `subprocess.run(["security", "-h"])` through the module's patched `gr.subprocess.run` raises `AssertionError`.
     - `test_unlaunchable_seam_refuses`: fake with `mode=0o600`.
     - `test_nothing_is_printed`: for success and each refusal above, with `contextlib.redirect_stdout/stderr` around `load_key()`, both buffers are empty; the fake also writes `SECRET-STDERR` to its stderr, and no exception message contains it or the value.
   - `class TestMain`: `test_main_returns_2_and_sends_nothing`: fake exits 44, `gemini_review.run_once` patched to fail the test if called, stdin patched to a one-line diff; `main(["t"]) == 2`; stderr names `gemini-magora` and does not contain the env key.
@@ -85,14 +88,15 @@
     - keychain value returned; `cmd === seam`; `argv` deep-equals `['find-generic-password', '-w', '-s', 'gemini-magora']`; `opts.stdio[0] === 'ignore'`; `opts.timeout === 10_000`.
     - keychain wins over `env.GEMINI_API_KEY`.
     - refuses, never returning the env key, on: `status: 44`; `error: { code: 'ETIMEDOUT' }`; `error: { code: 'EACCES' }`; `signal: 'SIGKILL'`; `stdout: Buffer.from([0xff, 0xfe])`; `stdout: Buffer.from('\n')`; `'a b'`; `'kéy€'` (latin-1 fail; message has `length=`).
-    - env branch (lstat throws): returns `env.GEMINI_API_KEY` trimmed; unset refuses; `'a\nb'` refuses.
+    - env branch (lstat throws `ENOENT`): returns `env.GEMINI_API_KEY` trimmed; unset refuses; `'a\nb'` refuses. `ENOTDIR` also takes the env branch (amendment 2026-12-22).
+    - lstat throws `EACCES`, or an error with no code: refuses, names the code (or `error`), never returns the env key, and `fakeSpawn` is never called (amendment 2026-12-22).
     - seam precedence: `env` seam over `process.env` seam; `process.env` seam when `env` lacks it; `env` seam `''` falls through to `process.env`; with both empty, `lstatImpl` is called with `/usr/bin/security`.
     - no reason string contains `k-abc`, `SECRET-STDERR`, or the env key.
   - `run()`: passed `lstatImpl` that finds the seam and `fakeSpawn({ status: 44 })`, `exitCode === 2`, `fetchCalls.length === 0`, `stderr` names `gemini-magora`. No real process starts, so it runs the same on Windows.
   - Parity: `readFileSync(new URL('../gemini_review.py', import.meta.url), 'utf8')` (as the existing DEFAULT_MODEL parity test does; never a cwd-relative path) includes `KEYCHAIN_SERVICE = "gemini-magora"` and `SECURITY_SEAM_VAR = "GEMINI_BILLING_SECURITY_BIN"`.
   - The existing `gemini: a missing key fails before any request` test keeps its assertion `/GEMINI_API_KEY/` (env branch).
 - [ ] **Step 2: Run it** (`npm test`). Expected: FAIL: `gemini.loadKey is not a function`.
-- [ ] **Step 3: Implement `loadKey` in `scripts/review/adapters/gemini.mjs`** per spec §4.2: seam = `env[SECURITY_SEAM_VAR] || process.env[SECURITY_SEAM_VAR] || SECURITY_BIN`; branch on `lstatImpl(security)` not throwing; refusal order: `error.code === 'ETIMEDOUT'`, other `error`, `signal`, `status !== 0`, `TextDecoder('utf-8', { fatal: true })` throws, empty after `trim()`, then the check. Reasons start `No Gemini key for the Magora Project (keychain service gemini-magora): ` and end `Nothing was sent. Value withheld.` In `run()`, call it first and return `result({ exitCode: 2, stderr: error })` on refusal; `redact` uses the loaded key. Rewrite the header comment's key sentence.
+- [ ] **Step 3: Implement `loadKey` in `scripts/review/adapters/gemini.mjs`** per spec §4.2: seam = `env[SECURITY_SEAM_VAR] || process.env[SECURITY_SEAM_VAR] || SECURITY_BIN`; branch on `lstatImpl(security)`: no throw is the keychain branch, a throw with `code` `ENOENT` or `ENOTDIR` is the env branch, any other throw refuses with `could not check <security> (<code or 'error'>)` (amendment 2026-12-22); refusal order: `error.code === 'ETIMEDOUT'`, other `error`, `signal`, `status !== 0`, `TextDecoder('utf-8', { fatal: true })` throws, empty after `trim()`, then the check. Reasons start `No Gemini key for the Magora Project (keychain service gemini-magora): ` and end `Nothing was sent. Value withheld.` In `run()`, call it first and return `result({ exitCode: 2, stderr: error })` on refusal; `redact` uses the loaded key. Rewrite the header comment's key sentence.
 - [ ] **Step 4: Run it** (`npm test`, `npm run lint:ratchet`). Expected: PASS, and the ratchet does not rise.
 - [ ] **Step 5: Commit** (`feat(review): the Gemini adapter reads the gemini-magora keychain item on a Mac`).
 
@@ -109,7 +113,7 @@
 **Interfaces:**
 - Consumes: Tasks 1 and 2 as committed. Produces nothing new unless a row stays green.
 
-- [ ] **Step 1:** For each row of spec §5 (1-8 in both languages where they apply, 9 in Python, 10 in each Node test module), copy the target file to a `mktemp` path, apply the mutation, run `npm test`, record the failing test names, restore from the copy, and confirm with `cmp -s` that the file is back.
+- [ ] **Step 1:** For each row of spec §5 (1-8 in both languages where they apply, 9 in Python, 10 in each Node test module, 11 in both languages), copy the target file to a `mktemp` path, apply the mutation, run `npm test`, record the failing test names, restore from the copy, and confirm with `cmp -s` that the file is back.
 - [ ] **Step 2:** Every row must redden at least one named test. A row that stays green is a test gap: add the missing test in the owning task's file, commit it (`test(review): ...`), and re-run that row.
 - [ ] **Step 3:** `npm test` passes on the restored tree; `git status` shows no change. The table (row, mutation, the test that failed) goes in the PR body.
 
