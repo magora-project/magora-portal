@@ -69,7 +69,8 @@ def _fake_security(test: unittest.TestCase, value: bytes | None = None,
         script = ('printf "%s\\n" "$@" > "' + d + '/argv"\n'
                   'echo SECRET-STDERR >&2\n'
                   '[ "$4" = "gemini-magora" ] && [ -f "' + store + '" ] || exit 44\n'
-                  'cat "' + store + '"\n')
+                  'cat "' + store + '"\n'
+                  'printf "\\n"\n')
     path = os.path.join(d, "security")
     with open(path, "w") as fh:
         fh.write("#!/bin/sh\n" + script)
@@ -127,10 +128,12 @@ class TestKeyResolution(unittest.TestCase):
             self._quiet_load()
 
     def test_timeout_refuses(self) -> None:
-        _fake_security(self, script="exec sleep 5\n")
+        # Sleep, THEN print a valid key: only the timeout can refuse this.
+        _fake_security(self, script="sleep 5\nprintf 'valid-key\\n'\n")
         with unittest.mock.patch.object(gr, "SECURITY_TIMEOUT", 1):
-            with self.assertRaises(gr.KeyUnavailable):
+            with self.assertRaises(gr.KeyUnavailable) as cm:
                 self._quiet_load()
+        self.assertIn("timed out", str(cm.exception))
 
     def test_non_utf8_refuses(self) -> None:
         _fake_security(self, b"\xff\xfe")
@@ -212,24 +215,50 @@ class TestKeyResolution(unittest.TestCase):
 
 
 class TestMain(unittest.TestCase):
-    def test_main_returns_2_and_sends_nothing(self) -> None:
-        patcher = unittest.mock.patch.dict(os.environ, {"GEMINI_API_KEY": "env-key"})
+    ENV_KEY = "env-key-SENTINEL"
+    VALUE = "VALUE-SENTINEL"
+
+    def _refuses(self, setup) -> None:
+        patcher = unittest.mock.patch.dict(os.environ, {"GEMINI_API_KEY": self.ENV_KEY})
         patcher.start()
         self.addCleanup(patcher.stop)
-        _fake_security(self, None)
-
-        def boom(*a, **kw):
-            self.fail("run_once must not be called")
-
-        err = io.StringIO()
-        with unittest.mock.patch.object(gr, "run_once", boom), \
+        setup()
+        calls: list = []
+        out, err = io.StringIO(), io.StringIO()
+        with unittest.mock.patch.object(gr, "run_once", lambda *a, **kw: calls.append(a)), \
              unittest.mock.patch("sys.stdin", io.StringIO("diff --git a/x b/x\n")), \
-             contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+             contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
             rc = gr.main(["t"])
         self.assertEqual(rc, 2)
-        self.assertIn("gemini-magora", err.getvalue())
-        self.assertNotIn("env-key", err.getvalue())
-        self.assertNotIn("SECRET", err.getvalue())
+        self.assertEqual(calls, [])
+        for stream in (out.getvalue(), err.getvalue()):
+            for secret in (self.ENV_KEY, self.VALUE, "SECRET-STDERR"):
+                self.assertNotIn(secret, stream)
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("No Gemini key", err.getvalue())
+
+    def test_every_refusal_returns_2_sends_nothing_and_leaks_nothing(self) -> None:
+        v = self.VALUE.encode()
+
+        def timeout():
+            _fake_security(self, script="sleep 5\nprintf 'VALUE-SENTINEL\\n'\n")
+            p = unittest.mock.patch.object(gr, "SECURITY_TIMEOUT", 1)
+            p.start()
+            self.addCleanup(p.stop)
+
+        cases = {
+            "missing item": lambda: _fake_security(self, None),
+            "empty": lambda: _fake_security(self, b""),
+            "timeout": timeout,
+            "non-utf8": lambda: _fake_security(self, b"\xff\xfe"),
+            "whitespace": lambda: _fake_security(self, v + b" x"),
+            "non-latin-1": lambda: _fake_security(self, v + "\u4e2d".encode()),
+            "unlaunchable": lambda: _fake_security(self, v, mode=0o600),
+            "env branch unset": lambda: os.environ.pop("GEMINI_API_KEY", None),  # seam stays missing
+        }
+        for label, setup in cases.items():
+            with self.subTest(case=label):
+                self._refuses(setup)
 
 
 if __name__ == "__main__":
