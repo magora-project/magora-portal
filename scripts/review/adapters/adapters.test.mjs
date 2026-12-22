@@ -266,8 +266,8 @@ ok('gemini: a missing key fails before any request', noKey.exitCode !== 0 && /GE
     return written.join('')
   }
   for (const [name, o] of [['success', {}], ...Object.entries(refusals).map(([n, [x]]) => [n, x])]) {
-    let ret, ran
-    const w1 = await capture(() => { ret = kc({ stdout: Buffer.from('k-abc\n'), ...o }).r })
+    let ran
+    const w1 = await capture(() => { kc({ stdout: Buffer.from('k-abc\n'), ...o }) })
     ok(`gemini loadKey: writes nothing to stdout, stderr or the console (${name})`, w1 === '')
     const w2 = await capture(async () => { ran = await gemini.run({ prompt: 'p', timeoutMs: 1000, env: { GEMINI_BILLING_SECURITY_BIN: SEAM, GEMINI_API_KEY: ENVKEY }, fetchImpl: fetchWith(streamStop), spawnSyncImpl: fakeSpawn({ stdout: Buffer.from('k-abc\n'), ...o }), lstatImpl: lstatFinds(SEAM) }) })
     ok(`gemini run: writes nothing and returns neither the value nor SECRET-STDERR (${name})`, w2 === '' && !`${ran.stdout}${ran.stderr}`.includes('k-abc') && !`${ran.stdout}${ran.stderr}`.includes('SECRET-STDERR') && !`${ran.stdout}${ran.stderr}`.includes(ENVKEY))
