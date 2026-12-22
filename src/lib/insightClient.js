@@ -1,5 +1,6 @@
-// The one browser request to /api/insight. The server generates and stores the insight;
-// callers build the body (see insightRequests.js, mapSections.js) and keep their own UI state.
+// The /api/insight request behind the feed's insight cards (MapPage, useEcosystemInsight). The server
+// generates and stores the insight; callers build the body (insightRequests.js, mapSections.js) and
+// keep their own UI state.
 export async function postInsight(body, { fetch }) {
   const res = await fetch('/api/insight', {
     method: 'POST',
