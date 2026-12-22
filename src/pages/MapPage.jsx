@@ -5,6 +5,7 @@ import 'leaflet/dist/leaflet.css'
 import { supabase, MIN_CONFIDENCE } from '../lib/supabase'
 import { isHiddenSpecies } from '../lib/hiddenSpecies'
 import { useAuth } from '../lib/auth'
+import { postInsight } from '../lib/insightClient'
 import { useEcosystemInsight, useSessionInsight } from '../lib/useEcosystemInsight'
 import { parseNodeLocation } from '../lib/geo'
 import { subscribeQueuedListens } from '../lib/listenQueue'
@@ -173,14 +174,8 @@ export default function MapPage() {
   async function requestInsight(d) {
     setInsights(prev => ({ ...prev, [d.id]: { loading: true } }))
     try {
-      const res = await fetch('/api/insight', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(nodeInsightRequest(d, nodeById[d.node_id])),
-      })
-      if (!res.ok) throw new Error()
-      const data = await res.json()
-      setInsights(prev => ({ ...prev, [d.id]: { text: data.insight } }))
+      const text = await postInsight(nodeInsightRequest(d, nodeById[d.node_id]), { fetch: window.fetch.bind(window) })
+      setInsights(prev => ({ ...prev, [d.id]: { text } }))
       // The server stores the insight on the public row; the next viewer reads it.
     } catch {
       setInsights(prev => ({ ...prev, [d.id]: { error: true } }))
