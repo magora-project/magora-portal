@@ -218,10 +218,7 @@ export default function MapPage() {
       if (!res.ok) throw new Error()
       const data = await res.json()
       setInsights(prev => ({ ...prev, [d.id]: { text: data.insight } }))
-      // Persist so the next viewer reads the stored insight instead of regenerating
-      // (Task H). Idempotent RPC (writes only when null); best-effort.
-      supabase.rpc('set_node_detection_insight', { detection_id: d.id, insight_text: data.insight })
-        .then(({ error }) => { if (error) console.warn('set_node_detection_insight failed:', error) })
+      // The server stores the insight on the public row; the next viewer reads it.
     } catch {
       setInsights(prev => ({ ...prev, [d.id]: { error: true } }))
     }

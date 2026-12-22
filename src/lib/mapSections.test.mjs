@@ -1,3 +1,11 @@
+test('nodeInsightRequest carries kind and id', () => {
+  const d = { id: 'd1', node_id: 'n1', raw_label: 'American Robin_Turdus migratorius', confidence: 0.8 }
+  const body = nodeInsightRequest(d, undefined)
+  assert.equal(body.kind, 'node_detection')
+  assert.equal(body.id, 'd1')
+  assert.equal(body.detection_id, 'd1')
+})
+
 // Map page section loader (#64): each section applies its own query result as soon as that query
 // settles, so one slow query delays only its own section.
 // Run: node src/lib/mapSections.test.mjs

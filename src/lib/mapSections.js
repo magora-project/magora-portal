@@ -15,6 +15,8 @@ export const FEED_SECTIONS = ['detections', 'mobile', 'sessions']
 // node it loads anyway, and uses `location` only when that node has no name or habitat notes.
 export function nodeInsightRequest(d, node) {
   const body = {
+    kind:            'node_detection',
+    id:              d.id,
     detection_id:    d.id,
     // The common name, so the server's species lookup (by common_name) matches a raw_label-only row.
     species_name:    speciesKey(d) || d.raw_label,

@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "type": "spec",
+  "slot": "spec",
+  "input": {
+    "kind": "blob",
+    "identity": "c86b5cc1732e9ad39fd1a7b84d40ff4492670a81",
+    "path": "docs/superpowers/specs/2026-11-23-insight-write-lockdown-design.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "fail",
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "P2",
+      "summary": "The integration test requires has_function_privilege to return false for PUBLIC, but PUBLIC is a pseudo-role rather than a role accepted by that function, so this assertion errors instead of passing; inspect the function ACL for PUBLIC grants instead.",
+      "file": "docs/superpowers/specs/2026-11-23-insight-write-lockdown-design.md",
+      "line": 301
+    }
+  ],
+  "supersedes": "spec--5b9c567bd705--1",
+  "createdAt": "2026-12-06T01:02:08.189Z"
+}

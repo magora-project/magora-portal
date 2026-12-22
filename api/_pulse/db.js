@@ -1,13 +1,16 @@
 // Pulse Agent v1 — database layer (Supabase PostgREST).
 //
-// Reads go directly against PostgREST on the anon key; the only write is through the
-// upsert_pulse SECURITY DEFINER RPC (base table is not anon-writable). Mirrors the
-// dbFetch / sbRpc helpers already used by api/insight.js and api/insight-batch.js.
+// Reads go directly against PostgREST on the anon key. Writes go through SECURITY DEFINER
+// RPCs (upsert_pulse here, set_pulse_narrative from api/narrative-ondemand.js) that are
+// granted to service_role only, so sbRpc authenticates with the service role key
+// (SUPABASE_SERVICE_ROLE_KEY, server-side only), matching api/_node_status/db.js.
 
 const SB_URL = () => process.env.VITE_SUPABASE_URL
 const SB_KEY = () => process.env.VITE_SUPABASE_ANON_KEY
+const SB_SERVICE_KEY = () => process.env.SUPABASE_SERVICE_ROLE_KEY
 
 const authHeaders = () => ({ apikey: SB_KEY(), Authorization: `Bearer ${SB_KEY()}` })
+const serviceHeaders = () => ({ apikey: SB_SERVICE_KEY(), Authorization: `Bearer ${SB_SERVICE_KEY()}` })
 
 /**
  * GET against PostgREST. Returns an array (or [] on failure) when asArray, else the
@@ -43,11 +46,17 @@ export async function pgCount(path) {
   }
 }
 
-/** POST to a SECURITY DEFINER RPC. Throws on non-2xx (callers decide how to handle). */
+/**
+ * POST to a SECURITY DEFINER RPC as service_role. Throws when the service role key is unset,
+ * and on non-2xx (callers decide how to handle).
+ */
 export async function sbRpc(name, args) {
+  if (!SB_SERVICE_KEY()) {
+    throw new Error(`rpc ${name}: SUPABASE_SERVICE_ROLE_KEY required (${name} is service_role-only)`)
+  }
   const res = await fetch(`${SB_URL()}/rest/v1/rpc/${name}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...authHeaders() },
+    headers: { 'content-type': 'application/json', ...serviceHeaders() },
     body: JSON.stringify(args),
   })
   if (!res.ok) throw new Error(`rpc ${name}: ${res.status} ${await res.text()}`)

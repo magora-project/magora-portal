@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "type": "spec",
+  "slot": "spec",
+  "input": {
+    "kind": "blob",
+    "identity": "1c6c44bf024829fac6bf64ae824b6ee34aad141b",
+    "path": "docs/superpowers/specs/2026-11-23-insight-write-lockdown-design.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [],
+  "supersedes": "spec--7eb2bffadc58--1",
+  "createdAt": "2026-12-06T01:09:14.854Z"
+}

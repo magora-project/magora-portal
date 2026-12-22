@@ -11,15 +11,20 @@
 // unmatched. Dry-run by default; pass --apply to write.
 //
 // Usage:  node scripts/backfill_ebird_taxonomy.mjs          (dry run — reports, no writes)
-//         node scripts/backfill_ebird_taxonomy.mjs --apply  (writes via RPC on the anon key)
+//         node scripts/backfill_ebird_taxonomy.mjs --apply  (writes via RPC as service_role)
 //
-// Env (auto-loaded from .env.local / .env by the caller): VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY.
+// Env (auto-loaded from .env.local / .env by the caller): VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY
+// for the dry run's read; --apply also needs SUPABASE_SERVICE_ROLE_KEY, because
+// set_species_taxonomy is granted to service_role only.
 
 const APPLY = process.argv.includes('--apply')
 const URL = process.env.VITE_SUPABASE_URL
-const KEY = process.env.VITE_SUPABASE_ANON_KEY
-if (!URL || !KEY) { console.error('missing VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY'); process.exit(1) }
-const H = { apikey: KEY, Authorization: `Bearer ${KEY}` }
+const ANON = process.env.VITE_SUPABASE_ANON_KEY
+const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY
+if (!URL || !ANON) { console.error('missing VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY'); process.exit(1) }
+if (APPLY && !SERVICE) { console.error('--apply needs SUPABASE_SERVICE_ROLE_KEY (set_species_taxonomy is service_role-only)'); process.exit(1) }
+const H = { apikey: ANON, Authorization: `Bearer ${ANON}` }
+const WRITE_H = { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` }
 const norm = (s) => String(s || '').trim().toLowerCase()
 
 // 1. eBird taxonomy (species category only), public/unauthenticated.
@@ -60,12 +65,12 @@ if (viaCom.length) console.log(`recovered via common-name fallback: ${viaCom.joi
 
 if (!APPLY) { console.log('\nDRY RUN — no writes. Re-run with --apply to backfill.'); process.exit(0) }
 
-// 4. write via the SECURITY DEFINER RPC (anon key).
+// 4. write via the SECURITY DEFINER RPC (service_role).
 let ok = 0, fail = 0
 for (const u of updates) {
   const res = await fetch(`${URL}/rest/v1/rpc/set_species_taxonomy`, {
     method: 'POST',
-    headers: { ...H, 'Content-Type': 'application/json' },
+    headers: { ...WRITE_H, 'Content-Type': 'application/json' },
     body: JSON.stringify({ p_id: u.id, p_ebird_code: u.ebird_code, p_family: u.family, p_order_name: u.order_name }),
   })
   res.ok ? ok++ : fail++

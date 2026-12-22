@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "type": "conformance",
+  "slot": "conformance",
+  "input": {
+    "kind": "pr",
+    "identity": "8e3887ab806e82e56c5c0f5f65aa7a641c49256a",
+    "mergeBase": "02ec7af9738f8341d2c0b3a482fc602c4213cd0a",
+    "head": "6f9109364fcfff6c416e57e7ce29f64702f81b3a"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [
+    {
+      "id": "conformance--74e095574980--1#D8",
+      "severity": "P2",
+      "summary": "D8: The plan requires non-ISO timestamps to refuse the save path, but the regex plus Date.parse accepts impossible dates such as 2026-02-30T15:00:00Z because JavaScript normalizes them, allowing invalid row timestamps through without a test covering this case.",
+      "file": "api/_insight/vocabulary.mjs",
+      "line": 33,
+      "disposition": {
+        "kind": "fixed",
+        "by": "conformance--8e3887ab806e--1"
+      }
+    }
+  ],
+  "supersedes": "conformance--74e095574980--1",
+  "conformance": {
+    "tasks": [
+      "T2"
+    ],
+    "deviations": [],
+    "commands": [
+      {
+        "cmd": "npm test",
+        "exit": 0
+      }
+    ],
+    "plan": {
+      "path": "docs/superpowers/plans/2026-12-05-insight-write-lockdown.md",
+      "blob": "4173810cacbdd7cd2338ca573fbbbe9541559743"
+    }
+  },
+  "createdAt": "2026-12-21T17:30:12.413Z"
+}

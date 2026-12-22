@@ -1,0 +1,132 @@
+{
+  "schema": 1,
+  "type": "conformance",
+  "slot": "conformance",
+  "input": {
+    "kind": "pr",
+    "identity": "30c0967404bb3eaef1c52d24674b6c83ac484ce5",
+    "mergeBase": "02ec7af9738f8341d2c0b3a482fc602c4213cd0a",
+    "head": "02aab1755ac403d24d43995bd7d290a5577e2bad"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "fail",
+  "findings": [
+    {
+      "severity": "P1",
+      "id": "D37",
+      "summary": "postcondition failed: T8 create `supabase/migrations/20261205_insight_write_lockdown.sql`: not a file at HEAD 02aab1755ac4",
+      "file": "docs/superpowers/plans/2026-12-05-insight-write-lockdown.md",
+      "line": 250,
+      "source": "postcondition"
+    },
+    {
+      "severity": "P1",
+      "id": "D38",
+      "summary": "postcondition failed: T8 create `supabase/migrations/rollbacks/20261205_insight_write_lockdown.rollback.sql`: not a file at HEAD 02aab1755ac4",
+      "file": "docs/superpowers/plans/2026-12-05-insight-write-lockdown.md",
+      "line": 251,
+      "source": "postcondition"
+    },
+    {
+      "id": "D48",
+      "severity": "P2",
+      "summary": "D48: Spec §6 requires testing that owner updates preserve mobile_detections.insight, but the database check exercises updates only on listen_sessions, leaving the mobile update safeguard untested.",
+      "file": "scripts/db/insight-lockdown-check.mjs",
+      "line": 121
+    },
+    {
+      "id": "D49",
+      "severity": "P2",
+      "summary": "D49: Spec §3.5 requires client updates to preserve both detections.insight and insight_requested_at, but the checks exercise only node inserts, leaving both update safeguards untested.",
+      "file": "scripts/db/insight-lockdown-check.mjs",
+      "line": 133
+    },
+    {
+      "id": "D50",
+      "severity": "P3",
+      "summary": "D50: T2 and spec §3.3 require rejecting non-finite or non-numeric confidence values, but the numeric tests cover only coordinates and timezone offset, leaving the confidence guard without a test.",
+      "file": "api/_insight/vocabulary.test.mjs",
+      "line": 67
+    },
+    {
+      "id": "D51",
+      "severity": "P3",
+      "summary": "D51: T2 requires non-array species to become an empty array, but every sanitizer fixture supplies an array, leaving this input safeguard untested.",
+      "file": "api/_insight/vocabulary.test.mjs",
+      "line": 33
+    },
+    {
+      "id": "D52",
+      "severity": "P3",
+      "summary": "D52: T8 and spec §3.5 describe restoring grants to anon and authenticated, while the rollback additionally grants PUBLIC on all five functions, explicitly restoring the broader ACL recorded in its comment.",
+      "file": "supabase/migrations/rollbacks/20261221_insight_write_lockdown.rollback.sql",
+      "line": 22
+    },
+    {
+      "id": "D53",
+      "severity": "P3",
+      "summary": "D53: T5 specifies saving generated text after successful generation, while the implementation additionally skips persistence for empty or whitespace-only output, a reasonable guard absent from the plan.",
+      "file": "api/insight.js",
+      "line": 491
+    },
+    {
+      "id": "D54",
+      "severity": "P3",
+      "summary": "D54: T8 specifies a service-role write check for set_session_insight, while the diff additionally checks node and mobile RPC writes, claim execution, direct service-role updates and authenticated RPC refusal, harmless validation beyond the declared checks.",
+      "file": "scripts/db/insight-lockdown-check.mjs",
+      "line": 147
+    }
+  ],
+  "supersedes": null,
+  "conformance": {
+    "tasks": [
+      "T2",
+      "T3",
+      "T4",
+      "T5",
+      "T6",
+      "T7",
+      "T8",
+      "T9"
+    ],
+    "deviations": [
+      "D37",
+      "D38",
+      "D48",
+      "D49",
+      "D50",
+      "D51",
+      "D52",
+      "D53",
+      "D54"
+    ],
+    "commands": [
+      {
+        "cmd": "npm test",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run build",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run check:migrations",
+        "exit": 0
+      },
+      {
+        "cmd": "node scripts/db/insight-lockdown-check.mjs",
+        "exit": 0
+      }
+    ],
+    "plan": {
+      "path": "docs/superpowers/plans/2026-12-05-insight-write-lockdown.md",
+      "blob": "4173810cacbdd7cd2338ca573fbbbe9541559743"
+    }
+  },
+  "createdAt": "2026-12-21T16:20:20.063Z"
+}

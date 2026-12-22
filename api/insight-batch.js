@@ -6,7 +6,8 @@
 //
 // Reuses buildNodeInsightPrompt from api/insight.js, so batch insights are built from
 // the exact same prompt as the interactive path (no duplication/drift). DB writes go
-// through SECURITY DEFINER RPCs, so this runs on the anon key — no service role needed.
+// through SECURITY DEFINER RPCs; claim_node_insights is granted to service_role only, so
+// sbRpc authenticates with the service role key (SUPABASE_SERVICE_ROLE_KEY, server-side only).
 
 import { buildNodeInsightPrompt, INSIGHT_MODEL } from './insight.js'
 
@@ -25,9 +26,10 @@ const anthropicHeaders = () => ({
   'anthropic-version': '2023-06-01',
 })
 
-async function sbRpc(name, args) {
+export async function sbRpc(name, args) {
   const url = process.env.VITE_SUPABASE_URL
-  const key = process.env.VITE_SUPABASE_ANON_KEY
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!key) throw new Error(`rpc ${name}: SUPABASE_SERVICE_ROLE_KEY required (this cron writes as service_role)`)
   const res = await fetch(`${url}/rest/v1/rpc/${name}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', apikey: key, Authorization: `Bearer ${key}` },
