@@ -109,6 +109,20 @@ class TestKeyResolution(unittest.TestCase):
             self.assertEqual(fh.read().split(),
                              ["find-generic-password", "-w", "-s", "gemini-magora"])
 
+    def test_the_command_run_is_an_absolute_path(self) -> None:
+        d = _fake_security(self, b"k-abc")
+        seen: list = []
+        current = gr.subprocess.run
+
+        def spy(argv, *a, **kw):
+            seen.append(argv[0])
+            return current(argv, *a, **kw)
+
+        with unittest.mock.patch.object(gr.subprocess, "run", spy):
+            self.assertEqual(self._quiet_load(), "k-abc")
+        self.assertEqual(seen, [os.path.join(d, "security")])
+        self.assertTrue(os.path.isabs(seen[0]))
+
     def test_keychain_wins_over_the_environment(self) -> None:
         _fake_security(self, b"k-abc")
         os.environ["GEMINI_API_KEY"] = "env-key"
