@@ -2,7 +2,9 @@
 
 - **Date:** 2026-12-22
 - **Status:** draft. The design David approved in the 2026-12-22 session, written up for review.
-- **Lane:** Specced. Depth `standard` (two `api/` server helpers, no auth path, no migration).
+- **Lane:** Specced. Depth `subtle-correctness`: every path under `api/` is, by
+  `scripts/ci/label-gate.mjs`, so local review needs `correctness` and `completeness` records and the
+  PR needs CodeRabbit, the Codex GitHub App and Gemini.
 
 This document specifies; it implements nothing.
 
@@ -62,8 +64,10 @@ behave as in production.
    `[]`. The handler returns 200 with `drained: 1`, and `claim_node_insights` was called after the
    write. The existing mocks in this file, which give only `json()`, are changed to `Response`
    objects so the new helper can read them.
-3. Each new test fails against the current `return res.json()` (checked during implementation by
-   running it before the fix).
+3. The empty-body tests in item 1 and the handler test in item 2 fail against the current
+   `return res.json()`; this is checked during implementation by running them before the fix. The
+   valid-JSON and non-JSON tests in item 1 guard behaviour that must not change, so they pass both
+   before and after.
 
 ## 4. Verification after deploy
 
