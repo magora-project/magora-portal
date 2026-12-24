@@ -10,7 +10,7 @@ reaching it: every Gemini finding recorded in that runbook came from a pass run
 by hand on David's machine, so a cloud session -- which has no `gemini` CLI --
 could not produce one at all.
 
-This script closes that. It needs only `python3`, `curl` and `GEMINI_API_KEY`.
+This script closes that. It needs only `python3`, `curl` and a key: the keychain item `gemini-magora` on a Mac, else `GEMINI_API_KEY`.
 
 Usage
 -----
@@ -77,6 +77,91 @@ DEFAULT_MODEL = "gemini-3.1-pro-preview"
 RULES_STEPS = (60_000, 18_000, 10_000)
 
 MAX_DIFF_BYTES = 400_000
+
+
+# Key resolution (claude-config spec 2026-09-28-gemini-per-project-keys-design.md
+# §3). This script always bills the Magora Project, so there is no router: on a
+# Mac the key is the keychain item below and nothing else; where
+# /usr/bin/security does not exist (CI, a cloud container) it is GEMINI_API_KEY.
+# The lookup matches the service only, across the keychain search list (spec §3),
+# so it is not confined to the login keychain: provisioning checks that exactly
+# one item with this service exists across that list.
+SECURITY_BIN = "/usr/bin/security"
+SECURITY_TIMEOUT = 10
+KEYCHAIN_SERVICE = "gemini-magora"
+# Test seam, the same name claude-config uses. It replaces SECURITY_BIN both as
+# the binary run AND as the path whose existence picks the keychain branch.
+# ⚠️ Accepted residual: a stray production export redirects the binary.
+SECURITY_SEAM_VAR = "GEMINI_BILLING_SECURITY_BIN"
+
+
+class KeyUnavailable(RuntimeError):
+    """No usable key. Exit 2, this script's documented code. Never carries it."""
+
+
+def _unavailable(reason: str) -> KeyUnavailable:
+    return KeyUnavailable(
+        f"No Gemini key for the Magora Project (keychain service {KEYCHAIN_SERVICE}): "
+        f"{reason}. Nothing was sent. Value withheld.")
+
+
+def _check(value: str) -> str:
+    """Reject a key that cannot be sent as a header. The key goes into
+    `curl -H`, so a newline in it would inject a header."""
+    if any(c.isspace() for c in value):
+        raise _unavailable(f"the key contains internal whitespace, probably pasted "
+                           f"with a line break (length={len(value)})")
+    try:
+        value.encode("latin-1")
+    except UnicodeEncodeError:
+        raise _unavailable(f"the key contains characters that cannot be sent in an "
+                           f"HTTP header (length={len(value)})") from None
+    return value
+
+
+def _security_present(security: str) -> bool:
+    """True if the path exists (a dangling link counts), False only when lstat
+    proves it absent. Any other failure leaves it unknown, so it refuses."""
+    try:
+        os.lstat(security)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError as exc:
+        raise _unavailable(f"could not check {security} "
+                           f"({type(exc).__name__})") from None
+    return True
+
+
+def load_key() -> str:
+    """The Magora Project key: the keychain if /usr/bin/security exists, else
+    GEMINI_API_KEY. Any keychain failure refuses; there is no fallback."""
+    security = os.environ.get(SECURITY_SEAM_VAR) or SECURITY_BIN
+    if _security_present(security):
+        try:
+            # nosemgrep: skills.credential-access.skill-macos-keychain-access.skill-macos-keychain-access — reads the ONE Magora Project Gemini item by service, per spec §3
+            proc = subprocess.run(
+                [security, "find-generic-password", "-w", "-s", KEYCHAIN_SERVICE],
+                stdin=subprocess.DEVNULL, capture_output=True, timeout=SECURITY_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            raise _unavailable(f"the keychain read timed out after {SECURITY_TIMEOUT}s") from None
+        except (OSError, ValueError) as exc:
+            raise _unavailable(f"{security} exists but could not be run "
+                               f"({type(exc).__name__})") from None
+        if proc.returncode != 0:
+            raise _unavailable(f"the keychain item is missing or unreadable "
+                               f"(security exited {proc.returncode})")
+        try:
+            value = proc.stdout.decode("utf-8").strip()
+        except UnicodeDecodeError:
+            raise _unavailable("the keychain value is not UTF-8 text") from None
+        if not value:
+            raise _unavailable("the keychain item is empty")
+        return _check(value)
+    value = (os.environ.get("GEMINI_API_KEY") or "").strip()
+    if not value:
+        raise _unavailable("GEMINI_API_KEY is not set. In CI or a cloud session it "
+                           "comes from the environment's variables")
+    return _check(value)
 
 
 def diff_size(diff: str) -> int:
@@ -316,10 +401,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", default=os.environ.get("GEMINI_MODEL", DEFAULT_MODEL))
     args = parser.parse_args(argv)
 
-    key = os.environ.get("GEMINI_API_KEY")
-    if not key:
-        print("GEMINI_API_KEY is not set. In a cloud session it comes from the "
-              "environment's variables; locally, export it.", file=sys.stderr)
+    try:
+        key = load_key()
+    except KeyUnavailable as exc:
+        print(exc, file=sys.stderr)
         return 2
 
     diff = sys.stdin.read()

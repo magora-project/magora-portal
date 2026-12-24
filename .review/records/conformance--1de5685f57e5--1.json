@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "type": "conformance",
+  "slot": "conformance",
+  "input": {
+    "kind": "pr",
+    "identity": "1de5685f57e5933365501c7450e5619da5746fa4",
+    "mergeBase": "02ec7af9738f8341d2c0b3a482fc602c4213cd0a",
+    "head": "82101806bf6fb08cabab79a25efe4486aac7d86a"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [
+    {
+      "id": "conformance--5d272b9008a8--1#D11",
+      "severity": "P3",
+      "summary": "D11: The plan requires closed stdin for the Python keychain subprocess, but the tests never assert its stdin option, leaving this safeguard implemented without a regression test.",
+      "file": "scripts/review/test_gemini_review.py",
+      "line": 115,
+      "disposition": {
+        "kind": "fixed",
+        "by": "conformance--1de5685f57e5--1"
+      }
+    },
+    {
+      "id": "conformance--5d272b9008a8--1#D12",
+      "severity": "P3",
+      "summary": "D12: Task 1 requires the main() refusal test to assert that stderr names gemini-magora, but the replacement test asserts only 'No Gemini key', leaving the promised service-name assertion absent.",
+      "file": "scripts/review/test_gemini_review.py",
+      "line": 299,
+      "disposition": {
+        "kind": "fixed",
+        "by": "conformance--1de5685f57e5--1"
+      }
+    }
+  ],
+  "supersedes": "conformance--5d272b9008a8--1",
+  "conformance": {
+    "tasks": [
+      "T1",
+      "T2",
+      "T3",
+      "T4"
+    ],
+    "deviations": [],
+    "commands": [
+      {
+        "cmd": "npm test",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run lint:ratchet",
+        "exit": 0
+      }
+    ],
+    "plan": {
+      "path": "docs/superpowers/plans/2026-12-21-gemini-magora-keychain.md",
+      "blob": "42c63ad6f7973f9b2b1a567591d28f9dc7662c05"
+    }
+  },
+  "createdAt": "2026-12-22T10:22:31.174Z"
+}

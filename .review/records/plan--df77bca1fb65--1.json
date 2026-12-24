@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "type": "plan",
+  "slot": "plan",
+  "input": {
+    "kind": "blob",
+    "identity": "df77bca1fb6531877180379216951c8e3b3c4bff",
+    "path": "docs/superpowers/plans/2026-12-21-gemini-magora-keychain.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "fail",
+  "findings": [
+    {
+      "id": "ref-1",
+      "severity": "P1",
+      "summary": "T3 line 109: untyped Files line \"- [ ] **Step 1:** For each row of spec §5 (1-8 in both languages where they apply, 9 in Python, 10 in each Node test module), copy the target file to a `mktemp` path, apply the mutation, run `npm test`, record the failing test names, restore from the copy, and confirm with `cmp -s` that the file is back.\"; write \"- existing|create|modify|delete|command: `value`\"",
+      "file": "docs/superpowers/plans/2026-12-21-gemini-magora-keychain.md"
+    },
+    {
+      "id": "ref-2",
+      "severity": "P1",
+      "summary": "T3 line 110: untyped Files line \"- [ ] **Step 2:** Every row must redden at least one named test. A row that stays green is a test gap: add the missing test in the owning task's file, commit it (`test(review): ...`), and re-run that row.\"; write \"- existing|create|modify|delete|command: `value`\"",
+      "file": "docs/superpowers/plans/2026-12-21-gemini-magora-keychain.md"
+    },
+    {
+      "id": "ref-3",
+      "severity": "P1",
+      "summary": "T3 line 111: untyped Files line \"- [ ] **Step 3:** `npm test` passes on the restored tree; `git status` shows no change. The table (row, mutation, the test that failed) goes in the PR body.\"; write \"- existing|create|modify|delete|command: `value`\"",
+      "file": "docs/superpowers/plans/2026-12-21-gemini-magora-keychain.md"
+    },
+    {
+      "id": "F1",
+      "severity": "P1",
+      "summary": "The unconditional Python tests execute chmod-enabled /bin/sh fakes, which cannot launch as executables on the existing windows-latest CI job, so the new npm-test shim will fail CI unless those tests gain portable fakes or platform guards.",
+      "file": "docs/superpowers/plans/2026-12-21-gemini-magora-keychain.md",
+      "line": 47
+    },
+    {
+      "id": "F2",
+      "severity": "P2",
+      "summary": "readFileSync('../gemini_review.py') resolves against npm test's repository-root working directory rather than the adapter module, so the parity test will throw ENOENT unless the path is resolved relative to import.meta.url.",
+      "file": "docs/superpowers/plans/2026-12-21-gemini-magora-keychain.md",
+      "line": 92
+    }
+  ],
+  "supersedes": null,
+  "rev": "02ec7af9738f8341d2c0b3a482fc602c4213cd0a",
+  "tasks": [
+    "T1",
+    "T2",
+    "T3",
+    "T4"
+  ],
+  "createdAt": "2026-12-22T02:12:01.163Z"
+}
