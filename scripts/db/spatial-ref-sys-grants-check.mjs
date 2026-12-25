@@ -40,12 +40,14 @@ function argValue(argv, name) {
   return i >= 0 ? argv[i + 1] : undefined
 }
 
-export async function main(argv) {
+// `env` and `Client` pass through to connect() so tests can drive the real connection path with a
+// fake driver; the CLI uses process.env and pg.Client.
+export async function main(argv, { env, Client } = {}) {
   const envName = argValue(argv, '--db-url-env')
   if (!envName) { console.error('usage: spatial-ref-sys-grants-check --db-url-env <NAME>'); return 2 }
   let client
   try {
-    client = await connect(envName, { readOnly: true })
+    client = await connect(envName, { readOnly: true, ...(env && { env }), ...(Client && { Client }) })
   } catch (e) {
     console.error(`spatial-ref-sys-grants-check: ${e.message}`)
     return 2
