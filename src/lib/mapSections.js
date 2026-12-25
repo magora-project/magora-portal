@@ -103,3 +103,96 @@ export function nodeCountForTabs(previous, res) {
   if (res.error) return previous
   return (res.data || []).length
 }
+
+// PostgREST silently caps one response at 1,000 rows, so the `today` species read pages by id
+// (keyset, never offsets: a row deleted between pages cannot shift a later row out of the window).
+export const TODAY_PAGE_SIZE = 1000
+export const TODAY_MAX_PAGES = 20
+
+// Today's detections, one { species_name, raw_label } row each (plus the id used as the keyset).
+// Never rejects: a query error, or a day that needs more than TODAY_MAX_PAGES pages, resolves
+// { data: null, error } so the caller shows "unknown" rather than a silently truncated count.
+// After TODAY_MAX_PAGES full pages, one more query of limit(1) on the same filters decides: no
+// row means the read was complete (exactly TODAY_MAX_PAGES * TODAY_PAGE_SIZE rows), a row means
+// the cap was passed.
+export async function readTodaySpecies(supabase, todayStart, minConfidence) {
+  const rows = []
+  let lastId = null
+  try {
+    for (let page = 0; page <= TODAY_MAX_PAGES; page++) {
+      const probe = page === TODAY_MAX_PAGES
+      let q = supabase.from('detections').select('id, species_name, raw_label')
+        .gte('confidence', minConfidence)
+        .gte('detected_at', todayStart.toISOString())
+        // Range gate: keep quarantined range false-positives out of the count (null-safe, fail-open).
+        .or('range_status.is.null,range_status.neq.quarantined')
+      if (lastId !== null) q = q.gt('id', lastId)
+      const { data, error } = await q.order('id', { ascending: true }).limit(probe ? 1 : TODAY_PAGE_SIZE)
+      if (error) return { data: null, error }
+      const batch = data || []
+      if (probe) {
+        if (batch.length === 0) return { data: rows, error: null }
+        break
+      }
+      rows.splice(rows.length, 0, ...batch)
+      if (batch.length < TODAY_PAGE_SIZE) return { data: rows, error: null }
+      lastId = batch[batch.length - 1].id
+    }
+    return {
+      data: null,
+      error: new Error(`today species read needs more than ${TODAY_MAX_PAGES} pages of ${TODAY_PAGE_SIZE} rows (cap reached)`),
+    }
+  } catch (error) {
+    return { data: null, error }
+  }
+}
+
+// The queries behind every MAP_SECTIONS name, for the map's load. `supabase` and `minConfidence`
+// are arguments because this module must load under node:test, which cannot import supabase.js.
+export function todayQueries(supabase, todayStart, minConfidence) {
+  return {
+    // All nodes that have SPOKEN, regardless of whether they still are.
+    //
+    // Two different rules live in this one query, and they pull in opposite directions:
+    //
+    //   * A node that stops listening is LABELLED offline, never hidden. The place was
+    //     genuinely listened to and its record stays reachable. Filtering by is_active here
+    //     would have made "mark it offline" mean "delete it from view" — the opposite of
+    //     labelling — and would strand its page with no way in. So: no is_active filter.
+    //
+    //   * A node that has NEVER spoken is not yet a place on the map. Registration is
+    //     self-serve, so anyone signed in can create a node row; without this, the map fills
+    //     with empty pins for hardware that was never built. A place earns its pin by
+    //     speaking.
+    //
+    // `detections!inner(...)` makes this an inner join, so a node with no matching detection
+    // is dropped from the result entirely. `range_status = 'plausible'` reuses the
+    // Range-Validity Gate, so a node that only ever posts implausible garbage never goes
+    // public either. The embedded limit keeps the payload to one throwaway row per node —
+    // it's an existence test, not data we use.
+    //
+    // The steward's own view is unaffected: NodePage and JournalPage query `nodes` directly,
+    // so a freshly-registered node is fully visible to its owner from the moment it exists.
+    nodes: () => supabase.from('nodes')
+      .select('*, detections!inner(id)')
+      .eq('detections.range_status', 'plausible')
+      .limit(1, { foreignTable: 'detections' }),
+    detections: () => supabase.from('detections')
+      .select('*, species(guild, migratory_status, indicator_status, sensitivity_flag)')
+      .gte('confidence', minConfidence)
+      // Range gate: keep quarantined range false-positives off the live feed (null-safe → fail-open).
+      .or('range_status.is.null,range_status.neq.quarantined')
+      .order('detected_at', { ascending: false }).limit(50),
+    aci: () => supabase.from('aci_logs').select('*').order('recorded_at', { ascending: false }).limit(10),
+    // Paged by id: one PostgREST query would be silently capped at 1,000 rows.
+    today: () => readTodaySpecies(supabase, todayStart, minConfidence),
+    mobile: () => supabase.from('public_mobile_detections').select('*').order('detected_at', { ascending: false }).limit(50),
+    sessions: () => supabase.from('public_listen_sessions').select('*').order('started_at', { ascending: false }).limit(50),
+  }
+}
+
+// A copy of a section query map whose ACI read sends nothing and settles empty, for a page that shows
+// no ACI. The loader still gets every MAP_SECTIONS entry, so it settles all of them.
+export function withoutAci(queries) {
+  return { ...queries, aci: () => Promise.resolve({ data: [], error: null }) }
+}
