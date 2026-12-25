@@ -88,7 +88,7 @@ the source of truth for every secret; a simulated node for the node-portal contr
 - The browser writes to Supabase directly with the anon key under RLS (listen sessions, queue,
   journal follows). Sign-in is email OTP and OAuth (`src/components/AuthModal.jsx`).
 - Service-role key holders, by where the key comes from:
-  - *Vercel-managed* (`SUPABASE_SERVICE_ROLE_KEY` env var): `update-location`, `seed-guilds`,
+  - *Vercel-managed* (`SUPABASE_SERVICE_ROLE_KEY` env var):
     `rotate-node-credentials`, `range-allowlist-build`, `api/_report/db.js`, `api/_node_status/db.js`.
   - *Supabase-injected* (set by Supabase in every Edge Function, not by us): `provision-node`
     (creates node logins and `nodes` rows) and `storage-upload` (writes Storage objects).
@@ -96,7 +96,7 @@ the source of truth for every secret; a simulated node for the node-portal contr
 - `/donate` embeds The Method Project's donation form (PR #42, merged 2026-10-28). Method frames it
   only on origins listed in Magora's "Embed origins" in Method's admin.
 - Paid or visible side effects: Slack (`report-cron`, `_node_status/notify`, `_pulse/notify`),
-  Anthropic (`insight`, `insight-batch`, `seed-guilds`, `_report/narrate-report`), eBird,
+  Anthropic (`insight`, `insight-batch`, `_report/narrate-report`), eBird,
   xeno-canto. Crons are declared in `vercel.json`.
 - Pi nodes sign in with per-node credentials (a node's login UUID is its `nodes.id`; `owner_id`
   is the steward's user), register through `provision-node` (`verify_jwt = false`, checks
