@@ -81,7 +81,9 @@
   - `an exact multiple of the page size ends on an empty page`: 2,000 rows: three queries, 2,000 rows.
   - `an empty day is one query`: 0 rows: one query, `data` `[]`.
   - `a row deleted between pages does not skip a later row`: delete a first-page row after page 1; the result holds every row that was present throughout.
-  - `past the cap resolves an error`: 20 full pages and more: resolves `{ data: null, error }` with `error.message` naming the cap; no 21st query.
+  - `past the cap resolves an error`: 20 full pages and more: resolves `{ data: null, error }` with `error.message` naming the cap; the 21st query is a probe with the same filters, `gt('id', <last id of page 20>)` and `limit(1)`, and no 22nd query is sent.
+  - `exactly the cap is a complete read`: exactly 20 full pages: the probe finds no row, so it resolves all 20,000 rows with `error` null.
+  - `a failed probe resolves its error`: the probe's query error resolves `{ data: null, error }`.
   - `a query error resolves { data: null, error }`.
   - `todayQueries builds every section`: `Object.keys` equals `MAP_SECTIONS` in order; calling `today` runs `readTodaySpecies` (its first recorded query is on `detections` with `order('id'…)`).
 - [ ] **Step 2: Run** `node src/lib/mapSections.test.mjs`. Expected: the new tests FAIL; the existing ones PASS.

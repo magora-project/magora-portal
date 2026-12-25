@@ -170,8 +170,10 @@ settling (#64) and 30-second polling exactly. The ACI read stays in `MapPage`, t
   `listeners.handle`; queued Listens via `subscribeQueuedListens`; Wikipedia summaries.
 - **`today` pagination.** The `today` read now uses keyset pagination, not offsets. Every page has the
   same filters (`detected_at >= todayStart`, confidence, range gate), ordered by `id`, `.limit(1000)`, and
-  after the first page `id > lastId`. It stops at a page shorter than 1,000. It is capped at 20 pages;
-  past the cap it throws, and the section shows its error state rather than a short count. This replaces
+  after the first page `id > lastId`. It stops at a page shorter than 1,000. It is capped at 20 pages.
+  After 20 full pages, one more query (same filters, `.limit(1)`) checks for a further row: none means
+  the read was complete; a row means the cap was passed, and the read resolves `{ data: null, error }`
+  (it never throws), so the section shows its error state rather than a short count. This replaces
   a read that PostgREST silently caps at 1,000 rows.
 - **The count is live, not a snapshot.** A row present for the whole read is counted exactly once: no
   page depends on an offset, so a deletion cannot shift a row across a page boundary. A row inserted or
@@ -268,7 +270,8 @@ ACI list, Pipeline and Commons; any server-side generation of voice lines.
     `request` zero times; without, once.
   - `readTodaySpecies` against a fake client: every page carries the same filters and `id > lastId` from
     the previous page, and no page uses an offset; a row deleted from the fake between pages does not
-    cause a later row to be skipped; it stops at a short page; passing the cap throws.
+    cause a later row to be skipped; it stops at a short page; exactly 20 full pages is a complete read; passing the cap resolves
+    `{ data: null, error }`.
   - `todayQueries`: builds every `MAP_SECTIONS` name, and `today` calls `readTodaySpecies`.
   - `buildFeedItems`: on Global, all four sources newest first; on Following, only followed nodes and
     handles plus queued items; a hidden species and a duplicate species key are dropped; a Listen or

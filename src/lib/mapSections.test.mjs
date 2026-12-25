@@ -303,7 +303,31 @@ test('past the cap resolves an error', async () => {
   assert.equal(res.data, null)
   assert.ok(res.error instanceof Error)
   assert.match(res.error.message, /20/)
-  assert.equal(client.queries.length, 20, 'no 21st query is sent')
+  assert.equal(client.queries.length, 21, '20 full pages, then one probe')
+  const probe = client.queries[20]
+  assert.deepEqual(callsOf(probe, 'limit'), [['limit', 1]])
+  assert.deepEqual(callsOf(probe, 'gt'), [['gt', 'id', uid(TODAY_MAX_PAGES * TODAY_PAGE_SIZE)]])
+  assert.deepEqual(callsOf(probe, 'gte').sort(), [
+    ['gte', 'confidence', 0.3],
+    ['gte', 'detected_at', todayStart.toISOString()],
+  ])
+  assert.deepEqual(callsOf(probe, 'or'), [['or', 'range_status.is.null,range_status.neq.quarantined']])
+})
+
+test('exactly the cap is a complete read', async () => {
+  const client = fakeClient(makeRows(TODAY_MAX_PAGES * TODAY_PAGE_SIZE))
+  const res = await readTodaySpecies(client, todayStart, 0.3)
+  assert.equal(res.error, null)
+  assert.equal(res.data.length, TODAY_MAX_PAGES * TODAY_PAGE_SIZE)
+  assert.equal(client.queries.length, 21, '20 full pages, then one empty probe')
+  assert.deepEqual(callsOf(client.queries[20], 'limit'), [['limit', 1]])
+})
+
+test('a failed probe resolves its error', async () => {
+  const client = fakeClient(makeRows(TODAY_MAX_PAGES * TODAY_PAGE_SIZE), { failAt: 21 })
+  const res = await readTodaySpecies(client, todayStart, 0.3)
+  assert.equal(res.data, null)
+  assert.equal(res.error.message, 'db down')
 })
 
 test('a query error resolves { data: null, error }', async () => {

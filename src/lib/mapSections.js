@@ -112,20 +112,28 @@ export const TODAY_MAX_PAGES = 20
 // Today's detections, one { species_name, raw_label } row each (plus the id used as the keyset).
 // Never rejects: a query error, or a day that needs more than TODAY_MAX_PAGES pages, resolves
 // { data: null, error } so the caller shows "unknown" rather than a silently truncated count.
+// After TODAY_MAX_PAGES full pages, one more query of limit(1) on the same filters decides: no
+// row means the read was complete (exactly TODAY_MAX_PAGES * TODAY_PAGE_SIZE rows), a row means
+// the cap was passed.
 export async function readTodaySpecies(supabase, todayStart, minConfidence) {
   const rows = []
   let lastId = null
   try {
-    for (let page = 0; page < TODAY_MAX_PAGES; page++) {
+    for (let page = 0; page <= TODAY_MAX_PAGES; page++) {
+      const probe = page === TODAY_MAX_PAGES
       let q = supabase.from('detections').select('id, species_name, raw_label')
         .gte('confidence', minConfidence)
         .gte('detected_at', todayStart.toISOString())
         // Range gate: keep quarantined range false-positives out of the count (null-safe, fail-open).
         .or('range_status.is.null,range_status.neq.quarantined')
       if (lastId !== null) q = q.gt('id', lastId)
-      const { data, error } = await q.order('id', { ascending: true }).limit(TODAY_PAGE_SIZE)
+      const { data, error } = await q.order('id', { ascending: true }).limit(probe ? 1 : TODAY_PAGE_SIZE)
       if (error) return { data: null, error }
       const batch = data || []
+      if (probe) {
+        if (batch.length === 0) return { data: rows, error: null }
+        break
+      }
       rows.splice(rows.length, 0, ...batch)
       if (batch.length < TODAY_PAGE_SIZE) return { data: rows, error: null }
       lastId = batch[batch.length - 1].id
