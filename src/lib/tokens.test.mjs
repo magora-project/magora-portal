@@ -101,7 +101,11 @@ test('token() is never called at module scope', () => {
 
 test('the font tokens hold the current families', () => {
   const css = readFileSync(join(ROOT, TOKENS_CSS_PATH), 'utf8')
-  assert.deepEqual([...definedTokens(css, ':root')].filter((n) => n.startsWith('font-')).sort(), ['font-body', 'font-display', 'font-label'])
+  assert.deepEqual([...definedTokens(css, ':root')].filter((n) => n.startsWith('font-')).sort(),
+    ['font-body', 'font-display', 'font-label', 'font-mono', 'font-voice'])
+  const root = blockValues(css, ':root')
+  assert.equal(root.get('font-voice'), "'DM Sans', sans-serif")
+  assert.equal(root.get('font-mono'), 'monospace')
   // `/`-joined, as sourceFiles() does: on Windows relative() returns `\` separators.
   assert.match(relative(ROOT, join(ROOT, TOKENS_CSS_PATH)).split(sep).join('/'), /^src\/styles\/tokens\.css$/)
 })
@@ -148,6 +152,12 @@ test('v4 colour values come from the v4 palette', () => {
   assert.equal(v4.get('font-display'), "'Prodiga', serif")
   assert.equal(v4.get('font-label'), "'Epilogue', sans-serif")
   assert.equal(v4.get('font-body'), "'Epilogue', sans-serif")
+  assert.equal(v4.get('font-voice'), "'Newsreader', serif")
+  assert.equal(v4.get('font-mono'), "'DM Mono', monospace")
+  for (const [n, v] of [['c-poster-ground', '#494E3A'], ['c-poster-ray', '#D1D1A7'], ['c-poster-ink', '#F3EFE4'],
+    ['c-poster-edge', '#000000'], ['c-live-dot', '#E0502A']]) {
+    assert.equal(v4.get(n), v, n)
+  }
   for (const [n, v] of [['mk1', '#5C8D68'], ['mk2', '#3F7350'], ['mk3', '#24503A'], ['mk4', '#0F2A1A']]) {
     assert.equal(v4.get(n), v)
     assert.equal(blockValues(css, ':root').get(n), v)
