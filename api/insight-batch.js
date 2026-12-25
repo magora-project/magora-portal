@@ -36,7 +36,8 @@ export async function sbRpc(name, args) {
     body: JSON.stringify(args),
   })
   if (!res.ok) throw new Error(`rpc ${name}: ${res.status} ${await res.text()}`)
-  return res.json()
+  const body = await res.text()
+  return body === '' ? null : JSON.parse(body)
 }
 
 // Phase 1: write back insights from any recently-ended batches. Idempotent

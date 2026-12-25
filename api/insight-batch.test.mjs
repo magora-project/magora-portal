@@ -6,7 +6,7 @@ import handler from './insight-batch.js'
 
 const ENV_KEYS = ['VITE_SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'VITE_SUPABASE_ANON_KEY', 'CRON_SECRET', 'ANTHROPIC_API_KEY']
 
-async function run(env, fn) {
+async function run(env, fn, extraRoutes = []) {
   const realFetch = globalThis.fetch
   const realError = console.error
   const saved = Object.fromEntries(ENV_KEYS.map(k => [k, process.env[k]]))
@@ -16,9 +16,10 @@ async function run(env, fn) {
   globalThis.fetch = async (url, init) => {
     const u = String(url)
     calls.push({ url: u, init })
-    if (u === 'https://api.anthropic.com/v1/messages/batches?limit=20') return { ok: true, status: 200, json: async () => ({ data: [] }) }
-    if (u.endsWith('rpc/claim_node_insights')) return { ok: true, status: 200, json: async () => [] }
-    return { ok: false, status: 404, text: async () => 'unrouted', json: async () => ({}) }
+    for (const [match, reply] of extraRoutes) if (match(u)) return reply()
+    if (u === 'https://api.anthropic.com/v1/messages/batches?limit=20') return new Response(JSON.stringify({ data: [] }), { status: 200 })
+    if (u.endsWith('rpc/claim_node_insights')) return new Response(JSON.stringify([]), { status: 200 })
+    return new Response('unrouted', { status: 404 })
   }
   console.error = () => {}
   try {
@@ -55,3 +56,20 @@ test('the batch cron without the key fails the run', () =>
     assert.equal(out.status, 500)
     assert.ok(!calls.some(c => c.url.includes('rpc/')), 'no rpc fetch was made')
   }))
+
+test('the batch cron drains a finished batch whose write returns no body, then claims', () =>
+  run({ SUPABASE_SERVICE_ROLE_KEY: 'service', VITE_SUPABASE_ANON_KEY: 'anon' }, async calls => {
+    const out = await call()
+    assert.equal(out.status, 200, JSON.stringify(out.body))
+    assert.equal(out.body.drained, 1)
+    assert.equal(out.body.submitted, 0)
+    const write = calls.findIndex(c => c.url.endsWith('rpc/set_node_detection_insight'))
+    const claim = calls.findIndex(c => c.url.endsWith('rpc/claim_node_insights'))
+    assert.ok(write >= 0, 'the write was called')
+    assert.ok(claim > write, 'claim_node_insights ran after the write')
+    assert.equal(calls[write].init.body, '{"detection_id":"d1","insight_text":"insight"}')
+  }, [
+    [u => u === 'https://api.anthropic.com/v1/messages/batches?limit=20', () => new Response(JSON.stringify({ data: [{ id: 'b1', processing_status: 'ended', results_url: 'https://api.anthropic.com/r/b1', created_at: new Date().toISOString() }] }), { status: 200 })],
+    [u => u === 'https://api.anthropic.com/r/b1', () => new Response(JSON.stringify({ custom_id: 'det_d1', result: { type: 'succeeded', message: { content: [{ text: 'insight' }] } } }), { status: 200 })],
+    [u => u.endsWith('rpc/set_node_detection_insight'), () => new Response(null, { status: 204 })],
+  ]))

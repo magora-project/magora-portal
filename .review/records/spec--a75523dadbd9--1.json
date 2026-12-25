@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "type": "spec",
+  "slot": "spec",
+  "input": {
+    "kind": "blob",
+    "identity": "a75523dadbd97f37e08e4244c9f94469dd7e62c3",
+    "path": "docs/superpowers/specs/2026-12-22-rpc-empty-body-design.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "fail",
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "P2",
+      "summary": "Depth standard conflicts with scripts/ci/label-gate.mjs and process.md, which infer subtle-correctness for every api/ change, so the specified review depth omits required completeness and PR review coverage.",
+      "file": "docs/superpowers/specs/2026-12-22-rpc-empty-body-design.md",
+      "line": 5
+    },
+    {
+      "id": "F2",
+      "severity": "P2",
+      "summary": "Requiring every new test to fail before the fix contradicts the required valid-JSON and malformed-JSON compatibility tests, which already pass with res.json(), making the testing acceptance criterion impossible as written.",
+      "file": "docs/superpowers/specs/2026-12-22-rpc-empty-body-design.md",
+      "line": 65
+    }
+  ],
+  "supersedes": null,
+  "createdAt": "2026-12-22T08:25:18.195Z"
+}
