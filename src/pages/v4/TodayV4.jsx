@@ -1,6 +1,7 @@
+import { useRef } from 'react'
 import { useAuth } from '../../lib/auth'
 import { useTodayFeed } from '../../lib/useTodayFeed'
-import { heardToday, speciesTodayGloss, todayView, voiceLine } from '../../lib/todaySelectors'
+import { heardToday, nodeLink, speciesTodayGloss, tabKeyTarget, todayView, voiceLine } from '../../lib/todaySelectors'
 import { toMountainTime } from '../../components/DetectionCard'
 import PosterBand from '../../components/v4/PosterBand'
 import Banner from '../../components/v4/Banner'
@@ -13,6 +14,7 @@ import '../../components/v4/v4.css'
 const QUIET_TEXT = "Quiet so far today. Go outside. We'll tell you if something sings."
 // Shown instead of the quiet-day card when a feed read failed: an empty list then means "unknown", not quiet.
 const UNKNOWN_TEXT = "Couldn't check what's been heard today. The feed below will try again."
+const TABS = [['global', 'Global'], ['following', 'Following']]
 
 function NowStrip({ item }) {
   const time = item.d?.detected_at ? toMountainTime(item.d.detected_at, false) : ''
@@ -37,6 +39,15 @@ export default function TodayV4() {
   // Not consulted while loading, so a first load never shows the quiet-day card.
   const view = loading ? null : todayView(heard)
   const feedItems = feed.items
+  const tabRefs = useRef([])
+  // Arrow keys, Home and End move focus only; Enter or Space activates, so arrowing onto Following
+  // signed out does not open sign-in.
+  const onTabKey = (e, i) => {
+    const j = tabKeyTarget(e.key, i, TABS.length)
+    if (j === null) return
+    e.preventDefault()
+    tabRefs.current[j]?.focus()
+  }
 
   function scrollToFeed() {
     document.getElementById('feed')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -81,7 +92,7 @@ export default function TodayV4() {
         ) : (
           <div className="v4-today-voices">
             {view.cards.map(({ d, node }) => (
-              <VoiceCard key={d.id} d={d} node={node} wiki={wikiData?.[d.species_name]} to={`/node/${d.node_id}`} />
+              <VoiceCard key={d.id} d={d} node={node} wiki={wikiData?.[d.species_name]} to={nodeLink(node)} />
             ))}
           </div>
         )}
@@ -92,9 +103,11 @@ export default function TodayV4() {
 
         {showTabs && (
           <div className="v4-today-tabs" role="tablist" aria-label="Feed">
-            {[['global', 'Global'], ['following', 'Following']].map(([key, label]) => (
+            {TABS.map(([key, label], i) => (
               <button
                 key={key} type="button" role="tab" aria-selected={activeTab === key}
+                id={`v4-feed-tab-${key}`} aria-controls="v4-feed-panel" tabIndex={activeTab === key ? 0 : -1}
+                ref={el => { tabRefs.current[i] = el }} onKeyDown={e => onTabKey(e, i)}
                 className={`v4-today-tab${activeTab === key ? ' v4-active' : ''}`}
                 onClick={() => { if (key === 'following' && !user) { openSignIn(); return } setTab(key) }}
               >
@@ -110,6 +123,9 @@ export default function TodayV4() {
           </div>
         )}
 
+        <div
+          {...(showTabs ? { role: 'tabpanel', id: 'v4-feed-panel', 'aria-labelledby': `v4-feed-tab-${activeTab}` } : {})}
+        >
         {feedItems.length > 0 ? (
           <div className="v4-today-feed">
             {feedItems.map(item => (
@@ -139,6 +155,7 @@ export default function TodayV4() {
         ) : (
           <div className="v4-today-empty">Nothing recorded in this window</div>
         )}
+        </div>
       </section>
     </div>
   )

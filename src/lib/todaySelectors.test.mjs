@@ -49,6 +49,54 @@ test('a node with only hidden rows is skipped', () => {
   assert.deepEqual(out.map(x => x.d.id), ['r'])
 })
 
+test('a following-day row cannot replace today\'s detection', () => {
+  const nodes = { A: { id: 'A' }, B: { id: 'B' } }
+  const rows = [
+    det('today', 'A', 'American Robin', at(9)),
+    det('tomorrow', 'A', 'Barn Owl', at(0, 30, 1)),
+    det('lastms', 'B', 'Song Sparrow', new Date(2026, 11, 21, 23, 59, 59, 999).toISOString()),
+    det('midnight', 'B', 'Spotted Towhee', at(0, 0, 1)),
+  ]
+  const out = sel.heardToday(rows, nodes, now)
+  assert.deepEqual(out.map(x => x.d.id), ['lastms', 'today'])
+})
+
+test('the day bound follows the local calendar across a DST change', () => {
+  // Local dates either side of a US DST change; in any zone the day's last minute is in, the next day's first is out.
+  for (const [y, m, d] of [[2026, 2, 8], [2026, 10, 1]]) {
+    const n = new Date(y, m, d, 12, 0, 0)
+    const rows = [
+      det('in', 'A', 'American Robin', new Date(y, m, d, 23, 59, 0).toISOString()),
+      det('out', 'B', 'Barn Owl', new Date(y, m, d + 1, 0, 0, 0).toISOString()),
+    ]
+    assert.deepEqual(sel.heardToday(rows, { A: { id: 'A' }, B: { id: 'B' } }, n).map(x => x.d.id), ['in'])
+  }
+})
+
+test('nodeLink links only a node from the index', () => {
+  assert.equal(sel.nodeLink({ id: 'n1', name: 'Ridge' }), '/node/n1')
+  assert.equal(sel.nodeLink(undefined), null)
+  assert.equal(sel.nodeLink({}), null)
+})
+
+test('heardToday keeps a detection whose node is not indexed, with no node', () => {
+  const out = sel.heardToday([det('x', 'ghost', 'American Robin', at(9))], { A: { id: 'A' } }, now)
+  assert.equal(out.length, 1)
+  assert.equal(out[0].node, undefined)
+  assert.equal(sel.nodeLink(out[0].node), null)
+})
+
+test('tabKeyTarget', () => {
+  assert.equal(sel.tabKeyTarget('ArrowRight', 0, 2), 1)
+  assert.equal(sel.tabKeyTarget('ArrowRight', 1, 2), 0)
+  assert.equal(sel.tabKeyTarget('ArrowLeft', 0, 2), 1)
+  assert.equal(sel.tabKeyTarget('ArrowLeft', 1, 2), 0)
+  assert.equal(sel.tabKeyTarget('Home', 1, 2), 0)
+  assert.equal(sel.tabKeyTarget('End', 0, 2), 1)
+  assert.equal(sel.tabKeyTarget('Enter', 0, 2), null)
+  assert.equal(sel.tabKeyTarget('a', 0, 2), null)
+})
+
 test('voiceLine uses the first sentence of a stored insight', () => {
   assert.deepEqual(
     sel.voiceLine({ insight: 'The jay is back. It came early.' }, '6:12 am'),
