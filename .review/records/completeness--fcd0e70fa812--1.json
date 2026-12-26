@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "type": "prepush",
+  "slot": "completeness",
+  "input": {
+    "kind": "pr",
+    "identity": "fcd0e70fa81298f1f7a0eacc1679b64668fec79c",
+    "mergeBase": "02ec7af9738f8341d2c0b3a482fc602c4213cd0a",
+    "head": "fe32db5db54e5a29cad18a8ad36fd439eb2a1f42"
+  },
+  "reviewer": {
+    "vendor": "google",
+    "model": "gemini-3.1-pro-preview"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "P3",
+      "summary": "The error message claims the RPC is service_role-only, but set_node_detection_insight is not made service_role-only by the migration.",
+      "file": "api/insight-batch.js",
+      "line": 32
+    }
+  ],
+  "supersedes": null,
+  "createdAt": "2026-12-21T16:57:47.506Z"
+}

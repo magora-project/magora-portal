@@ -1,0 +1,175 @@
+{
+  "schema": 1,
+  "type": "conformance",
+  "slot": "conformance",
+  "input": {
+    "kind": "pr",
+    "identity": "8ae6dd8ca9cfed455905dbbbb64eb48453e14e1a",
+    "mergeBase": "7e63b30b0c1575706da9318d289b70b237dfb262",
+    "head": "7f2672799f65ff4b6118dbc6be613afe00eb4107"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "P1",
+      "id": "D7",
+      "summary": "postcondition failed: T4 modify `api/insight-batch.js`: a file at HEAD, but the PR does not change it",
+      "file": "docs/superpowers/plans/2026-12-05-insight-write-lockdown.md",
+      "line": 130,
+      "source": "postcondition",
+      "disposition": {
+        "kind": "justified-deviation",
+        "reason": "see Deviations"
+      }
+    },
+    {
+      "severity": "P1",
+      "id": "D9",
+      "summary": "postcondition failed: T4 modify `scripts/backfill_ebird_taxonomy.mjs`: a file at HEAD, but the PR does not change it",
+      "file": "docs/superpowers/plans/2026-12-05-insight-write-lockdown.md",
+      "line": 132,
+      "source": "postcondition",
+      "disposition": {
+        "kind": "justified-deviation",
+        "reason": "see Deviations"
+      }
+    },
+    {
+      "severity": "P1",
+      "id": "D10",
+      "summary": "postcondition failed: T4 create `scripts/backfill_ebird_taxonomy.test.mjs`: not a file at HEAD 7f2672799f65",
+      "file": "docs/superpowers/plans/2026-12-05-insight-write-lockdown.md",
+      "line": 133,
+      "source": "postcondition"
+    },
+    {
+      "severity": "P1",
+      "id": "D30",
+      "summary": "postcondition failed: T8 create `supabase/migrations/20261205_insight_write_lockdown.sql`: not a file at HEAD 7f2672799f65",
+      "file": "docs/superpowers/plans/2026-12-05-insight-write-lockdown.md",
+      "line": 250,
+      "source": "postcondition"
+    },
+    {
+      "severity": "P1",
+      "id": "D31",
+      "summary": "postcondition failed: T8 create `supabase/migrations/rollbacks/20261205_insight_write_lockdown.rollback.sql`: not a file at HEAD 7f2672799f65",
+      "file": "docs/superpowers/plans/2026-12-05-insight-write-lockdown.md",
+      "line": 251,
+      "source": "postcondition"
+    },
+    {
+      "id": "conformance--dd330d153a6b--1#D41",
+      "severity": "P3",
+      "summary": "D41: T5 requires failed public-row reads to reach the never-save fallback, but the tests exercise an empty successful read without covering a rejected or non-2xx read, leaving this safeguard untested.",
+      "file": "api/insight.test.mjs",
+      "line": 178,
+      "disposition": {
+        "kind": "fixed",
+        "by": "conformance--8ae6dd8ca9cf--1"
+      }
+    },
+    {
+      "id": "conformance--dd330d153a6b--1#D42",
+      "severity": "P3",
+      "summary": "D42: T5 requires sanitizeListenRow returning ok:false to reach the never-save fallback, but no supplied handler test exercises that result and verifies that no RPC is called.",
+      "file": "api/insight.js",
+      "line": 467,
+      "disposition": {
+        "kind": "fixed",
+        "by": "conformance--8ae6dd8ca9cf--1"
+      }
+    },
+    {
+      "id": "conformance--dd330d153a6b--1#D43",
+      "severity": "P3",
+      "summary": "D43: T5 says legacy paths run unchanged, while the handler additionally normalizes missing and non-object bodies to an empty object, improving malformed-request handling beyond the plan.",
+      "file": "api/insight.js",
+      "line": 508
+    },
+    {
+      "id": "conformance--dd330d153a6b--1#D44",
+      "severity": "P3",
+      "summary": "D44: T9 specifies the nulling template's row-count guard, while the implementation additionally refuses table names outside a three-table allowlist, a harmless safeguard beyond the plan.",
+      "file": "scripts/audit/insight-null.sql",
+      "line": 16
+    },
+    {
+      "id": "conformance--dd330d153a6b--1#D45",
+      "severity": "P3",
+      "summary": "D45: T9 specifies a 300-character genuine-shaped audit fixture, while the implementation repeats a shorter sentence three times; it still clears the 150-character threshold but differs from the declared fixture.",
+      "file": "scripts/db/insight-lockdown-check.mjs",
+      "line": 230,
+      "disposition": {
+        "kind": "fixed",
+        "by": "conformance--8ae6dd8ca9cf--1"
+      }
+    },
+    {
+      "id": "conformance--dd330d153a6b--1#conformance--7a706f20df9c--6#conformance--30c0967404bb--1#D53",
+      "severity": "P3",
+      "summary": "D53: T5 specifies saving generated text after successful generation, while the implementation additionally skips persistence for empty or whitespace-only output, a reasonable guard absent from the plan.",
+      "file": "api/insight.js",
+      "line": 491
+    },
+    {
+      "id": "conformance--dd330d153a6b--1#conformance--7a706f20df9c--6#conformance--30c0967404bb--1#D54",
+      "severity": "P3",
+      "summary": "D54: T8 specifies a service-role write check for set_session_insight, while the diff additionally checks node and mobile RPC writes, claim execution, direct service-role updates and authenticated RPC refusal, harmless validation beyond the declared checks.",
+      "file": "scripts/db/insight-lockdown-check.mjs",
+      "line": 147
+    }
+  ],
+  "supersedes": "conformance--8ae6dd8ca9cf--2",
+  "conformance": {
+    "tasks": [
+      "T3",
+      "T4",
+      "T5",
+      "T6",
+      "T7",
+      "T8",
+      "T9"
+    ],
+    "deviations": [
+      "D7",
+      "D9",
+      "D10",
+      "D30",
+      "D31",
+      "conformance--dd330d153a6b--1#D43",
+      "conformance--dd330d153a6b--1#D44",
+      "conformance--dd330d153a6b--1#conformance--7a706f20df9c--6#conformance--30c0967404bb--1#D53",
+      "conformance--dd330d153a6b--1#conformance--7a706f20df9c--6#conformance--30c0967404bb--1#D54"
+    ],
+    "commands": [
+      {
+        "cmd": "npm test",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run build",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run check:migrations",
+        "exit": 0
+      },
+      {
+        "cmd": "node scripts/db/insight-lockdown-check.mjs",
+        "exit": 0
+      }
+    ],
+    "plan": {
+      "path": "docs/superpowers/plans/2026-12-05-insight-write-lockdown.md",
+      "blob": "4173810cacbdd7cd2338ca573fbbbe9541559743"
+    }
+  },
+  "createdAt": "2026-12-21T17:16:37.710Z"
+}

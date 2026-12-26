@@ -9,7 +9,7 @@
 //
 // See vault: 01 - Project Brain / 🌿 iNaturalist Integration (Tier 0 / Step 0).
 
-const UA = 'Magora/0.1 (ecological intelligence network; github.com/magora-project)'
+import { fetchSpeciesCounts } from './_insight/nearby.mjs'
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'GET only' })
@@ -26,61 +26,12 @@ export default async function handler(req, res) {
   // Radius in km, tunable; clamp to a sane range (iNat caps at ~sanity anyway).
   const radiusKm = Math.min(Math.max(Number(req.query.radius) || 5, 1), 50)
 
-  // Coarsen the query point to ~110m (3 decimals) — matches the public-view privacy
-  // coarsening and lets Vercel's edge cache reuse responses for nearby captures.
-  const qLat = latN.toFixed(3)
-  const qLon = lonN.toFixed(3)
+  const result = await fetchSpeciesCounts(latN, lonN, radiusKm)
+  if (!result.ok) return res.status(result.status).json({ error: result.error })
 
-  const url =
-    'https://api.inaturalist.org/v1/observations/species_counts' +
-    `?lat=${qLat}&lng=${qLon}&radius=${radiusKm}` +
-    '&quality_grade=research&captive=false&per_page=200'
+  // Cache at the edge for a day — research-grade nearby life changes slowly, and the
+  // query point is already coarsened so many captures share a cache key.
+  res.setHeader('Cache-Control', 's-maxage=86400, stale-while-revalidate=604800')
 
-  try {
-    const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' } })
-    if (!r.ok) return res.status(502).json({ error: `iNaturalist error: ${r.status}` })
-    const data = await r.json()
-    const results = Array.isArray(data.results) ? data.results : []
-
-    const taxa = results
-      .map((row) => {
-        const t = row.taxon || {}
-        const photo = t.default_photo || {}
-        return {
-          id: t.id,
-          name: t.name || null,
-          common: t.preferred_common_name || null,
-          iconic: t.iconic_taxon_name || 'Unknown',
-          rank: t.rank || null,
-          count: row.count || 0,
-          threatened: !!t.threatened,
-          photo: photo.square_url || photo.url || null,
-          photo_attribution: photo.attribution || null,
-          wikipedia: t.wikipedia_url || null,
-        }
-      })
-      .filter((t) => t.name)
-
-    // Group by iconic taxon so the UI can tell the "whole web" story.
-    const groups = {}
-    for (const t of taxa) {
-      ;(groups[t.iconic] ||= []).push(t)
-    }
-
-    // Cache at the edge for a day — research-grade nearby life changes slowly, and the
-    // query point is already coarsened so many captures share a cache key.
-    res.setHeader('Cache-Control', 's-maxage=86400, stale-while-revalidate=604800')
-
-    return res.status(200).json({
-      location: { lat: qLat, lon: qLon, radius_km: radiusKm },
-      total_species: data.total_results ?? taxa.length,
-      returned: taxa.length,
-      taxa,
-      groups,
-      source: 'iNaturalist',
-      attribution: 'Research-grade observations © the iNaturalist community (CC-licensed)',
-    })
-  } catch (e) {
-    return res.status(500).json({ error: e.message })
-  }
+  return res.status(200).json(result.data)
 }

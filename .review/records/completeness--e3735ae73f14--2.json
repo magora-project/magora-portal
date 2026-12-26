@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "type": "prepush",
+  "slot": "completeness",
+  "input": {
+    "kind": "pr",
+    "identity": "e3735ae73f140687279114a972b193d309a03353",
+    "mergeBase": "c9555e5efb6d2ad33ace72eb4b728ed46015d861",
+    "head": "7fca2b03a1a842ead6472e4b9a537b973552520d"
+  },
+  "reviewer": {
+    "vendor": "google",
+    "model": "gemini-3.1-pro-preview"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "fail",
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "P1",
+      "summary": "Task 2 (Known vocabulary) is completely missing from the diff: the files src/lib/confidence.js, api/_insight/birdnet-labels.mjs, api/_insight/labels.mjs, api/_insight/vocabulary.mjs, and api/_insight/vocabulary.test.mjs were not created or modified."
+    },
+    {
+      "id": "F2",
+      "severity": "P2",
+      "summary": "insightForKind ignores the client's is_dawn_chorus field but does not compute it server-side, so saved node insights will never include the dawn chorus context.",
+      "file": "api/insight.js",
+      "line": 456
+    }
+  ],
+  "supersedes": null,
+  "createdAt": "2026-12-21T22:59:58.940Z"
+}

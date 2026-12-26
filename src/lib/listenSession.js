@@ -11,6 +11,7 @@
 import { supabase, MIN_CONFIDENCE } from './supabase'
 import { isHiddenSpecies } from './hiddenSpecies'
 import { summarizeGroups } from './inat'
+import { normalizeMetadata, sessionPublishUpdate } from './insightRequests.js'
 
 // Merge species across a session's captures: one entry per common name, keeping
 // the highest confidence, sorted by confidence. Mirrors the in-view aggregation
@@ -38,18 +39,6 @@ export function centroid(points) {
   }
 }
 
-// Normalize the modal's raw metadata chips to the column shapes shared by the
-// listen_sessions row and the /api/insight payload.
-function normalizeMetadata(m) {
-  return {
-    habitat_type: m?.habitat?.toLowerCase() ?? null,
-    canopy_cover: m?.canopy?.toLowerCase() ?? null,
-    water_present: m?.water == null ? null : m.water === 'Yes',
-    disturbance_level: m?.disturbance?.toLowerCase() ?? null,
-    observer_notes: m?.notes?.trim() || null,
-  }
-}
-
 // Open a session on the first capture of an outing. Returns the id, which each
 // capture is stamped with (mobile_detections.session_id). Owner-only RLS.
 export async function createSession({ userId, coords }) {
@@ -64,18 +53,14 @@ export async function createSession({ userId, coords }) {
   return id
 }
 
-// Publish the outing: set centroid, place metadata, synthesized insight, and end
-// time, and flip published=true so it appears (aggregated) on the public feed.
-// Captures are left published=false — the session is the public unit.
-export async function publishSession(sessionId, { center, metadata, insight }) {
-  const { error } = await supabase.from('listen_sessions').update({
-    lat: center?.lat ?? null,
-    lon: center?.lon ?? null,
-    ended_at: new Date().toISOString(),
-    ...normalizeMetadata(metadata),
-    insight: insight ?? null,
-    published: true,
-  }).eq('id', sessionId)
+// Publish the outing: set centroid, place metadata and end time, and flip
+// published=true so it appears (aggregated) on the public feed. No insight is
+// written here; the server generates and stores it afterwards. Captures are
+// left published=false — the session is the public unit.
+export async function publishSession(sessionId, { center, metadata }) {
+  const { error } = await supabase.from('listen_sessions')
+    .update(sessionPublishUpdate({ center, metadata, nowIso: new Date().toISOString() }))
+    .eq('id', sessionId)
   if (error) throw error
 }
 

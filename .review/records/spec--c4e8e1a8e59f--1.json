@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "type": "spec",
+  "slot": "spec",
+  "input": {
+    "kind": "blob",
+    "identity": "c4e8e1a8e59f634686006a6ff42d8d593a3b4b96",
+    "path": "docs/superpowers/specs/2026-11-23-insight-write-lockdown-design.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "fail",
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "P1",
+      "summary": "The writer changes omit ListenModal’s publishSession path, which directly updates listen_sessions.insight with client-held text, so the browser remains a writer and bypasses the promised database-only generation path even after all specified changes.",
+      "file": "docs/superpowers/specs/2026-11-23-insight-write-lockdown-design.md",
+      "line": 100
+    }
+  ],
+  "supersedes": null,
+  "createdAt": "2026-11-23T16:07:54.538Z"
+}

@@ -251,6 +251,7 @@ export default function NodePage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          kind: 'node_detection', id: d.id,
           detection_id: d.id, species_name: d.species_name || d.raw_label,
           scientific_name: d.raw_label?.split('_')[1] || '',
           confidence: d.confidence, location: node?.habitat_type || '',
@@ -260,10 +261,7 @@ export default function NodePage() {
       if (!res.ok) throw new Error()
       const data = await res.json()
       setInsights(prev => ({ ...prev, [d.id]: { text: data.insight } }))
-      // Persist so the next viewer reads the stored insight instead of regenerating
-      // (Task H). Idempotent RPC (writes only when null); best-effort.
-      supabase.rpc('set_node_detection_insight', { detection_id: d.id, insight_text: data.insight })
-        .then(({ error }) => { if (error) console.warn('set_node_detection_insight failed:', error) })
+      // The server stores the insight on the public row; the next viewer reads it.
     } catch {
       setInsights(prev => ({ ...prev, [d.id]: { error: true } }))
     }

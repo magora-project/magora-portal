@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "type": "spec",
+  "slot": "spec",
+  "input": {
+    "kind": "blob",
+    "identity": "e199c9095c3fb8450c8296db54c65797ad60b92e",
+    "path": "docs/superpowers/specs/2026-11-23-insight-write-lockdown-design.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "fail",
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "P1",
+      "summary": "The save path trusts owner-writable species and free-text habitat metadata as database input, so an authenticated attacker can place prompt instructions in those columns and influence permanently stored prose despite the threat model’s promise; the insight-only trigger does not protect these inputs.",
+      "file": "docs/superpowers/specs/2026-11-23-insight-write-lockdown-design.md",
+      "line": 93
+    },
+    {
+      "id": "F2",
+      "severity": "P1",
+      "summary": "Published sessions with no species surviving the filter lose their preview insight and cannot regenerate one because the specified database payload omits nearby context and buildMobileInsightPrompt rejects requests with neither species nor nearby, leaving valid birdless Listens permanently without an insight.",
+      "file": "docs/superpowers/specs/2026-11-23-insight-write-lockdown-design.md",
+      "line": 116
+    },
+    {
+      "id": "spec--c4e8e1a8e59f--1#F1",
+      "severity": "P1",
+      "summary": "The writer changes omit ListenModal’s publishSession path, which directly updates listen_sessions.insight with client-held text, so the browser remains a writer and bypasses the promised database-only generation path even after all specified changes.",
+      "file": "docs/superpowers/specs/2026-11-23-insight-write-lockdown-design.md",
+      "line": 100,
+      "disposition": {
+        "kind": "fixed",
+        "by": "spec--e199c9095c3f--1"
+      }
+    }
+  ],
+  "supersedes": "spec--c4e8e1a8e59f--1",
+  "createdAt": "2026-11-23T16:10:33.105Z"
+}

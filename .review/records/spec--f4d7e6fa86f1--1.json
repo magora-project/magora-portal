@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "type": "spec",
+  "slot": "spec",
+  "input": {
+    "kind": "blob",
+    "identity": "f4d7e6fa86f1bdf0d48f82c9ea320c4bbb51d0fd",
+    "path": "docs/superpowers/specs/2026-12-07-portal-v4-today-design.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "fail",
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "P2",
+      "summary": "detected_at is the node-supplied event time, so detections uploaded during pagination can still precede readAt and enter later UUID pages, making the claimed fixed read boundary ineffective and species counts dependent on insertion timing; use an insertion boundary or explicitly allow a non-snapshot count.",
+      "file": "docs/superpowers/specs/2026-12-07-portal-v4-today-design.md",
+      "line": 128
+    },
+    {
+      "id": "spec--707f438dfd94--1#F1",
+      "severity": "P2",
+      "summary": "Ordering by id does not stabilize offset-based .range() pagination across live inserts or removals, so rows can shift between pages and silently produce incorrect species counts; specify a stable read boundary or pagination strategy.",
+      "file": "docs/superpowers/specs/2026-12-07-portal-v4-today-design.md",
+      "line": 125,
+      "disposition": {
+        "kind": "fixed",
+        "by": "spec--f4d7e6fa86f1--1"
+      }
+    },
+    {
+      "id": "spec--707f438dfd94--1#F2",
+      "severity": "P2",
+      "summary": "heardToday selects directly from detections without the existing isHiddenSpecies filter, so hidden labels such as Human vocal or Gunshot can become hero and VoiceCard content even though the current feed suppresses them.",
+      "file": "docs/superpowers/specs/2026-12-07-portal-v4-today-design.md",
+      "line": 131,
+      "disposition": {
+        "kind": "fixed",
+        "by": "spec--f4d7e6fa86f1--1"
+      }
+    },
+    {
+      "id": "spec--707f438dfd94--1#F3",
+      "severity": "P2",
+      "summary": "Observing no insight request on page load cannot verify that clicking a card with a stored insight avoids regeneration, because uncached cards also generate only on click; the stated cached-insight safeguard needs an interaction test.",
+      "file": "docs/superpowers/specs/2026-12-07-portal-v4-today-design.md",
+      "line": 189,
+      "disposition": {
+        "kind": "fixed",
+        "by": "spec--f4d7e6fa86f1--1"
+      }
+    }
+  ],
+  "supersedes": "spec--707f438dfd94--1",
+  "createdAt": "2026-12-07T22:12:21.496Z"
+}

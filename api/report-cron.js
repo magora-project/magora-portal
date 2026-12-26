@@ -57,9 +57,9 @@ async function postReportOps(text) {
 }
 
 export default async function handler(req, res) {
-  // Optional shared-secret gate (Vercel sends `authorization: Bearer $CRON_SECRET` when set).
-  const secret = process.env.CRON_SECRET
-  if (secret && req.headers?.authorization !== `Bearer ${secret}`) {
+  // Shared-secret gate (Vercel sends `authorization: Bearer $CRON_SECRET`). Like the other cron
+  // handlers, this refuses every request when CRON_SECRET is unset.
+  if (!process.env.CRON_SECRET || req.headers?.authorization !== `Bearer ${process.env.CRON_SECRET}`) {
     return res.status(401).json({ error: 'unauthorized' })
   }
 

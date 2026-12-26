@@ -12,6 +12,7 @@ import {
 import {
   createSession, publishSession, discardSession, aggregateSpecies, centroid, buildSessionInsightPayload,
 } from '../lib/listenSession'
+import { storeSessionInsight } from '../lib/insightRequests'
 
 const C = {
   bg: 'var(--c-forest-bg)', card: 'var(--c-forest-card)', border: 'var(--c-forest-border)',
@@ -296,7 +297,8 @@ export default function ListenModal({ onClose }) {
 
   // Ecological insight for the WHOLE session: the community heard across every
   // capture + the place metadata and notes. Generated here (not on the card) so it
-  // can use the private notes; the synthesized text is stored on the session.
+  // can use the private notes. This text is only a preview; the server generates and
+  // stores the public session's insight after publish.
   async function generateInsight() {
     setInsightBusy(true)
     setInsightError(false)
@@ -331,15 +333,16 @@ export default function ListenModal({ onClose }) {
     requestLocation()
   }
 
-  // ── Step 4: publish the whole session (metadata + insight) or discard it ─────
+  // ── Step 4: publish the whole session (metadata; the server then stores its insight) or discard it ─────
   async function publishListen() {
     if (!sessionIdRef.current) { onClose(); return }
     setSavingMeta(true)
     await publishSession(sessionIdRef.current, {
       center: centroid(captures),
       metadata: { habitat, canopy, water, disturbance, notes },
-      insight: insightText,
     })
+    // Fire and forget: never throws, and closing the modal should not wait on it.
+    storeSessionInsight(sessionIdRef.current)
     setSavingMeta(false)
     onClose()
     // Natural moment to nudge for a journal handle: they just posted their first

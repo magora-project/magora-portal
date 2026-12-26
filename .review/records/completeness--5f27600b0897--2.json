@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "type": "prepush",
+  "slot": "completeness",
+  "input": {
+    "kind": "pr",
+    "identity": "5f27600b0897f4784fe1018be578b8977e9bc148",
+    "mergeBase": "02ec7af9738f8341d2c0b3a482fc602c4213cd0a",
+    "head": "d2c7e3587605dbad6421b0b319d1085d8a4a37e7"
+  },
+  "reviewer": {
+    "vendor": "google",
+    "model": "gemini-3.1-pro-preview"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "fail",
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "P1",
+      "summary": "The script's error message for a missing service key changed, which will break the inherited assertion in the test that checks this output.",
+      "file": "api/service-role-rpc.test.mjs",
+      "line": 95,
+      "disposition": {
+        "kind": "reclassified-nit",
+        "reason": "False: the new message still contains SUPABASE_SERVICE_ROLE_KEY, which is all the test asserts (/SUPABASE_SERVICE_ROLE_KEY/); api/service-role-rpc.test.mjs passes 12/12 at d2c7e35."
+      }
+    },
+    {
+      "id": "F2",
+      "severity": "P2",
+      "summary": "If spawnSync does not specify encoding: 'utf8', r.stderr is a Buffer and r.stderr.match will throw a TypeError; use String(r.stderr).match to be safe.",
+      "file": "api/service-role-rpc.test.mjs",
+      "line": 90
+    },
+    {
+      "id": "F3",
+      "severity": "P3",
+      "summary": "The fetch stub returns an empty string with content-type: application/json for RPC calls, which will cause a SyntaxError if the script calls res.json().",
+      "file": "api/service-role-rpc.test.mjs",
+      "line": 78
+    }
+  ],
+  "supersedes": "completeness--5f27600b0897--1",
+  "createdAt": "2026-12-21T19:21:23.781Z"
+}

@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "type": "spec",
+  "slot": "spec",
+  "input": {
+    "kind": "blob",
+    "identity": "707f438dfd943cc9ce31ffe1a7c9875ad12c98af",
+    "path": "docs/superpowers/specs/2026-12-07-portal-v4-today-design.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "fail",
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "P2",
+      "summary": "Ordering by id does not stabilize offset-based .range() pagination across live inserts or removals, so rows can shift between pages and silently produce incorrect species counts; specify a stable read boundary or pagination strategy.",
+      "file": "docs/superpowers/specs/2026-12-07-portal-v4-today-design.md",
+      "line": 125
+    },
+    {
+      "id": "F2",
+      "severity": "P2",
+      "summary": "heardToday selects directly from detections without the existing isHiddenSpecies filter, so hidden labels such as Human vocal or Gunshot can become hero and VoiceCard content even though the current feed suppresses them.",
+      "file": "docs/superpowers/specs/2026-12-07-portal-v4-today-design.md",
+      "line": 131
+    },
+    {
+      "id": "F3",
+      "severity": "P2",
+      "summary": "Observing no insight request on page load cannot verify that clicking a card with a stored insight avoids regeneration, because uncached cards also generate only on click; the stated cached-insight safeguard needs an interaction test.",
+      "file": "docs/superpowers/specs/2026-12-07-portal-v4-today-design.md",
+      "line": 189
+    }
+  ],
+  "supersedes": null,
+  "createdAt": "2026-12-07T22:10:51.213Z"
+}

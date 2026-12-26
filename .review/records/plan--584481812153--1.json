@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "type": "plan",
+  "slot": "plan",
+  "input": {
+    "kind": "blob",
+    "identity": "584481812153feffe70ea2fdd3797a4668f6dab3",
+    "path": "docs/superpowers/plans/2026-12-07-portal-v4-today.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [],
+  "supersedes": "plan--f0f4a45c1c7e--1",
+  "rev": "c6faecf378ef677b7b344087fd47fddc1a61f6ed",
+  "tasks": [
+    "T1",
+    "T2",
+    "T3",
+    "T4",
+    "T5",
+    "T6",
+    "T7",
+    "T8",
+    "T9"
+  ],
+  "createdAt": "2026-12-25T05:03:01.338Z"
+}

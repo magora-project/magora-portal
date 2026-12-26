@@ -130,23 +130,36 @@ try {
   })
   for (const [label, cols] of [
     ["status = 'complete'", { status: 'complete' }], ["species = '[]'", { status: 'pending', species: '[]' }],
-    ["insight = 'x'", { status: 'pending', insight: 'x' }], ['published = true', { status: 'pending', published: true }],
+    ['published = true', { status: 'pending', published: true }],
   ]) {
     await check(`insert ${label} refused`, async () => {
       const r = await asRole('authenticated', O, () => attempt(...ins(cols)))
       ok(`insert ${label} refused`, policyDenied(r.err), detail(r))
     })
   }
+  // 20261221_insight_write_lockdown: the guard_insight trigger nulls a client's insight before
+  // this policy is checked, so the insert passes and the text is dropped.
+  await check("insert insight = 'x' stores null", async () => {
+    const [sql, params] = ins({ status: 'pending', insight: 'x' })
+    const r = await asRole('authenticated', O, () => attempt(`${sql} returning insight`, params))
+    ok("insert insight = 'x' passes", !r.err && r.res.rowCount === 1, detail(r))
+    ok("insert insight = 'x' stores null", r.res?.rows[0]?.insight === null, JSON.stringify(r.res?.rows[0]))
+  })
 
   await check('owner delete still works', async () => {
     const r = await asRole('authenticated', O, () => attempt(`delete from public.mobile_detections where id = $1`, [P]))
     ok('owner delete still works', !r.err && r.res.rowCount === 1, detail(r))
   })
 
+  // 20261221_insight_write_lockdown: only service_role may execute set_detection_insight.
   await check('set_detection_insight still writes', async () => {
-    const r = await asRole('authenticated', O, () => attempt(`select public.set_detection_insight($1, 'hi')`, [P]))
+    const r = await asRole('service_role', O, () => attempt(`select public.set_detection_insight($1, 'hi')`, [P]))
     ok('set_detection_insight runs', !r.err, detail(r))
     ok('set_detection_insight still writes', (await rowOf(P)).insight === 'hi')
+  })
+  await check('set_detection_insight refused to authenticated', async () => {
+    const r = await asRole('authenticated', O, () => attempt(`select public.set_detection_insight($1, 'hi')`, [P]))
+    ok('set_detection_insight refused to authenticated', privilegeDenied(r.err), detail(r))
   })
 
   await check('service-role range_status recomputed', async () => {

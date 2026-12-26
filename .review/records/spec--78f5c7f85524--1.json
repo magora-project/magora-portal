@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "type": "spec",
+  "slot": "spec",
+  "input": {
+    "kind": "blob",
+    "identity": "78f5c7f85524f61940aa0ef37a989fec693a4f81",
+    "path": "docs/superpowers/specs/2026-12-07-portal-v4-today-design.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [
+    {
+      "id": "spec--f4d7e6fa86f1--1#F1",
+      "severity": "P2",
+      "summary": "detected_at is the node-supplied event time, so detections uploaded during pagination can still precede readAt and enter later UUID pages, making the claimed fixed read boundary ineffective and species counts dependent on insertion timing; use an insertion boundary or explicitly allow a non-snapshot count.",
+      "file": "docs/superpowers/specs/2026-12-07-portal-v4-today-design.md",
+      "line": 128,
+      "disposition": {
+        "kind": "fixed",
+        "by": "spec--78f5c7f85524--1"
+      }
+    }
+  ],
+  "supersedes": "spec--f4d7e6fa86f1--1",
+  "createdAt": "2026-12-07T22:13:07.090Z"
+}

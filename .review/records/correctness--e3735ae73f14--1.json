@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "type": "prepush",
+  "slot": "correctness",
+  "input": {
+    "kind": "pr",
+    "identity": "e3735ae73f140687279114a972b193d309a03353",
+    "mergeBase": "7e63b30b0c1575706da9318d289b70b237dfb262",
+    "head": "17cad45d4d0b9113cdadd9bc284a563e6a6f787f"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [
+    {
+      "id": "correctness--8ae6dd8ca9cf--1#F1",
+      "severity": "P2",
+      "summary": "For supported raw_label-only node detections, removing the client fallbacks makes buildNodeInsightPrompt emit `Species: undefined` because it never derives species_name from the loaded row's raw_label, and the resulting incorrect insight is now permanently cached.",
+      "file": "api/insight.js",
+      "line": 481,
+      "disposition": {
+        "kind": "fixed",
+        "by": "correctness--e3735ae73f14--1"
+      }
+    }
+  ],
+  "supersedes": "correctness--8ae6dd8ca9cf--1",
+  "createdAt": "2026-12-21T17:20:50.297Z"
+}
