@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "pr": 145,
+  "slots": [
+    {
+      "bot": "coderabbit",
+      "status": "covered",
+      "by": "check:160249557906"
+    },
+    {
+      "bot": "codex",
+      "status": "covered",
+      "by": "codex-comment:8072589882@d62638c72c29"
+    },
+    {
+      "bot": "gemini",
+      "status": "covered",
+      "by": "gemini-comment:8072681226"
+    }
+  ],
+  "findings": [],
+  "reclassified": [
+    {
+      "id": "gemini:8072681226:1",
+      "reason": "False positive: captured() restores console before ok() runs, the test passes in CI (test ubuntu and windows) and locally 18/18, and making main() print the URL fails exactly this test (sabotage run, 2026-12-24)."
+    }
+  ],
+  "writtenAt": "2026-12-26T17:17:43.229Z"
+}
