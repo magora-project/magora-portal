@@ -1,5 +1,5 @@
 {
-  "no-unused-vars": 1,
+  "no-unused-vars": 0,
   "react-hooks/set-state-in-effect": 3,
   "react-hooks/static-components": 7,
   "react-refresh/only-export-components": 2
