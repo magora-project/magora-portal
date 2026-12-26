@@ -4,11 +4,66 @@
 // other reason is a failure, whatever text arrived. One attempt: the Python's RULES_STEPS ladder retries a
 // shrinking rules payload, and this prompt has none.
 //
-// GEMINI_API_KEY comes from env and is never placed in the URL; every message this adapter returns passes
-// through redact(), so a transport or server error that quotes the key cannot carry it out.
+// On a Mac the key is the keychain item gemini-magora (this adapter always bills the Magora Project, with no
+// fallback); where /usr/bin/security does not exist (CI) it is GEMINI_API_KEY. It is never placed in the URL;
+// every message this adapter returns passes through redact(), so a transport or server error that quotes the
+// key cannot carry it out.
+import { spawnSync } from 'node:child_process'
+import { lstatSync } from 'node:fs'
+
 export const vendor = 'google'
 export const DEFAULT_MODEL = 'gemini-3.1-pro-preview'
 export const MAX_DIFF_BYTES = 400_000
+
+// Key resolution; mirrors load_key() in gemini_review.py (a test pins the two literals together).
+export const SECURITY_BIN = '/usr/bin/security'
+export const SECURITY_TIMEOUT_MS = 10_000
+export const KEYCHAIN_SERVICE = 'gemini-magora'
+// Test seam, the same name the Python reads: it replaces SECURITY_BIN both as the binary run and as the path
+// whose existence picks the keychain branch.
+export const SECURITY_SEAM_VAR = 'GEMINI_BILLING_SECURITY_BIN'
+
+// The characters Python's str.isspace() accepts (derived with Python 3.15.2:
+// [hex(i) for i in range(0x110000) if chr(i).isspace()]). JS \s and trim() differ (they miss U+001C-U+001F and
+// U+0085 and include U+FEFF), and load_key() uses str.strip() and isspace(), so both are derived from this one set.
+export const PY_SPACE_CLASS = '[\\u0009-\\u000D\\u001C-\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]'
+const PY_SPACE = new RegExp(PY_SPACE_CLASS)
+const PY_EDGE = new RegExp(`^${PY_SPACE_CLASS}+|${PY_SPACE_CLASS}+$`, 'gu')
+export const pyStrip = (v) => String(v).replace(PY_EDGE, '')
+
+const unavailable = (reason) => ({ error: `No Gemini key for the Magora Project (keychain service ${KEYCHAIN_SERVICE}): ${reason}. Nothing was sent. Value withheld.` })
+
+// The key goes into a request header: refuse whitespace and anything outside latin-1. Carries the length only.
+const checkKey = (value) => {
+  if (PY_SPACE.test(value)) return unavailable(`the key contains internal whitespace, probably pasted with a line break (length=${value.length})`)
+  for (const ch of value) if (ch.codePointAt(0) > 0xff) return unavailable(`the key contains characters that cannot be sent in an HTTP header (length=${[...value].length})`)
+  return { key: value }
+}
+
+// { key } or { error }. Never puts the key, or anything `security` printed, in an error.
+export const loadKey = ({ env = process.env, spawnSyncImpl = spawnSync, lstatImpl = lstatSync } = {}) => {
+  const security = env[SECURITY_SEAM_VAR] || process.env[SECURITY_SEAM_VAR] || SECURITY_BIN
+  // Only a proven absence picks the env branch; any other lstat failure leaves it unknown, so refuse.
+  let onMac = true
+  try { lstatImpl(security) } catch (e) {
+    if (e?.code !== 'ENOENT' && e?.code !== 'ENOTDIR') return unavailable(`could not check ${security} (${e?.code || 'error'})`)
+    onMac = false
+  }
+  if (onMac) {
+    const r = spawnSyncImpl(security, ['find-generic-password', '-w', '-s', KEYCHAIN_SERVICE], { stdio: ['ignore', 'pipe', 'pipe'], timeout: SECURITY_TIMEOUT_MS })
+    if (r.error && r.error.code === 'ETIMEDOUT') return unavailable(`the keychain read timed out after ${SECURITY_TIMEOUT_MS / 1000}s`)
+    if (r.error) return unavailable(`${security} exists but could not be run (${r.error.code || 'error'})`)
+    if (r.signal) return unavailable(`the keychain read was killed (${r.signal})`)
+    if (r.status !== 0) return unavailable(`the keychain item is missing or unreadable (security exited ${r.status})`)
+    let value
+    try { value = pyStrip(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(r.stdout)) } catch { return unavailable('the keychain value is not UTF-8 text') }
+    if (!value) return unavailable('the keychain item is empty')
+    return checkKey(value)
+  }
+  const value = pyStrip(env.GEMINI_API_KEY ?? '')
+  if (!value) return unavailable('GEMINI_API_KEY is not set. In CI or a cloud session it comes from the environment\'s variables')
+  return checkKey(value)
+}
 
 // The default transport. Not globalThis.fetch: undici's fetch fails with UND_ERR_HEADERS_TIMEOUT when no
 // response headers arrive within 300 s, and Gemini's streaming endpoint sends none until it has read the
@@ -72,11 +127,12 @@ const describe = (e) => {
   return `${base} (cause: ${[c.code, c.message].filter(Boolean).join(' ') || String(c)})`
 }
 
-export const run = async ({ prompt, timeoutMs, fetchImpl = defaultFetch, env = process.env, diffBytes, model = DEFAULT_MODEL }) => {
-  const key = env.GEMINI_API_KEY
+export const run = async ({ prompt, timeoutMs, fetchImpl = defaultFetch, env = process.env, diffBytes, model = DEFAULT_MODEL, spawnSyncImpl, lstatImpl }) => {
+  const loaded = loadKey({ env, spawnSyncImpl, lstatImpl })
+  const key = loaded.key
   const redact = (s) => (key ? String(s).split(key).join('[redacted]') : String(s))
   const result = (o) => ({ exitCode: 1, truncated: false, timedOut: false, ...o, stdout: redact(o.stdout ?? ''), stderr: redact(o.stderr ?? '') })
-  if (!key) return result({ exitCode: 2, stderr: 'GEMINI_API_KEY is not set; export it (it is never logged)' })
+  if (loaded.error) return result({ exitCode: 2, stderr: loaded.error })
   const size = diffBytes ?? Buffer.byteLength(prompt, 'utf8')
   if (size > MAX_DIFF_BYTES) return result({ exitCode: 2, stderr: `review input (diff plus any promise context) is ${size} bytes, over the ${MAX_DIFF_BYTES} cap - review it in parts` })
 

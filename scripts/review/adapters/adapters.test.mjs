@@ -7,6 +7,9 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { PassThrough } from 'node:stream'
 
+// Keep every Gemini call off the real keychain: the seam names a missing path, so the env branch is taken.
+process.env.GEMINI_BILLING_SECURITY_BIN = '/nonexistent/gemini-billing-test/security'
+
 const codex = await import('./codex.mjs')
 const claude = await import('./claude.mjs')
 const gemini = await import('./gemini.mjs')
@@ -145,6 +148,8 @@ ok('verdict.schema.json requires verdict, findings and inherited', ['verdict', '
 }
 
 // --- gemini ---
+if (process.env.GEMINI_BILLING_SECURITY_BIN !== '/nonexistent/gemini-billing-test/security') { console.error('seam not set'); process.exit(1) }
+ok('gemini tests: the seam points at a missing path', !existsSync(process.env.GEMINI_BILLING_SECURITY_BIN))
 const sse = (...events) => events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join('')
 const ev = (text, finishReason) => ({ candidates: [{ content: { parts: [{ text }] }, ...(finishReason ? { finishReason } : {}) }] })
 const fetchCalls = []
@@ -186,6 +191,118 @@ ok('gemini: without diffBytes the prompt is measured in UTF-8 bytes', fetchCalls
 
 const noKey = await gemini.run({ prompt: 'p', timeoutMs: 1000, env: {}, fetchImpl: fetchWith(streamStop) })
 ok('gemini: a missing key fails before any request', noKey.exitCode !== 0 && /GEMINI_API_KEY/.test(noKey.stderr))
+
+// --- gemini loadKey (spec §4.2): keychain on a Mac, GEMINI_API_KEY elsewhere; no fallback between them ---
+{
+  const SEAM = '/nonexistent/gemini-billing-test/security'
+  const ENVKEY = 'ENV-KEY-XYZ'
+  const fakeSpawn = ({ status = 0, stdout = Buffer.from('k-abc\n'), stderr = Buffer.from('SECRET-STDERR'), error, signal = null } = {}) => {
+    const calls = []
+    const fn = (cmd, argv, opts) => { calls[calls.length] = { cmd, argv, opts }; return { status, stdout, stderr, error, signal } }
+    fn.calls = calls
+    return fn
+  }
+  const lstatFinds = (path) => { const seen = []; const fn = (p) => { seen[seen.length] = p; if (p === path) return {}; throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }) }; fn.seen = seen; return fn }
+  const lstatNone = () => { throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }) }
+  const withSeam = (v, f) => { const old = process.env.GEMINI_BILLING_SECURITY_BIN; if (v === undefined) delete process.env.GEMINI_BILLING_SECURITY_BIN; else process.env.GEMINI_BILLING_SECURITY_BIN = v; try { return f() } finally { process.env.GEMINI_BILLING_SECURITY_BIN = old } }
+  const kc = (spawnOpts, env = { GEMINI_BILLING_SECURITY_BIN: SEAM, GEMINI_API_KEY: ENVKEY }) => { const sp = fakeSpawn(spawnOpts); return { sp, r: gemini.loadKey({ env, spawnSyncImpl: sp, lstatImpl: lstatFinds(SEAM) }) } }
+
+  const good = kc()
+  ok('gemini loadKey: constants', gemini.KEYCHAIN_SERVICE === 'gemini-magora' && gemini.SECURITY_SEAM_VAR === 'GEMINI_BILLING_SECURITY_BIN' && gemini.SECURITY_BIN === '/usr/bin/security' && gemini.SECURITY_TIMEOUT_MS === 10_000)
+  ok('gemini loadKey: the keychain value is returned, trimmed', good.r.key === 'k-abc')
+  const c0 = good.sp.calls[0]
+  ok('gemini loadKey: runs the seam with the service-only lookup', good.sp.calls.length === 1 && c0.cmd === SEAM && JSON.stringify(c0.argv) === JSON.stringify(['find-generic-password', '-w', '-s', 'gemini-magora']))
+  ok('gemini loadKey: stdin closed, 10 s timeout', c0.opts.stdio[0] === 'ignore' && c0.opts.timeout === 10_000)
+  ok('gemini loadKey: the keychain wins over GEMINI_API_KEY', good.r.key !== ENVKEY)
+
+  const refusals = {
+    'status 44': [{ status: 44 }, /security exited 44/],
+    'ETIMEDOUT': [{ error: { code: 'ETIMEDOUT' }, status: null }, /timed out/],
+    'EACCES': [{ error: { code: 'EACCES' }, status: null }, /could not be run \(EACCES\)/],
+    'SIGKILL': [{ signal: 'SIGKILL', status: null }, /killed \(SIGKILL\)/],
+    'non-UTF-8': [{ stdout: Buffer.from([0xff, 0xfe]) }, /not UTF-8/],
+    'empty': [{ stdout: Buffer.from('\n') }, /item is empty/],
+    'whitespace-only': [{ stdout: Buffer.from(' \u0085\n') }, /item is empty/],
+    'internal space': [{ stdout: Buffer.from('SENT1 SENT2\n') }, /internal whitespace.*length=11/],
+    'internal U+0085': [{ stdout: Buffer.from('SENT1\u0085SENT2\n') }, /internal whitespace.*length=11/],
+    'internal U+001F': [{ stdout: Buffer.from('SENT1\u001fSENT2\n') }, /internal whitespace.*length=11/],
+    'latin-1 failure': [{ stdout: Buffer.from('SENT\u20ac\u00e9\n') }, /cannot be sent in an HTTP header.*length=6/],
+    'leading U+FEFF (not stripped, above latin-1)': [{ stdout: Buffer.from('\ufeffSENTkey\n') }, /cannot be sent in an HTTP header.*length=8/],
+    'an error beats a valid status and stdout': [{ error: { code: 'EACCES' }, status: 0, stdout: Buffer.from('SENTkey\n') }, /could not be run \(EACCES\)/],
+    'ETIMEDOUT beats a valid status and stdout': [{ error: { code: 'ETIMEDOUT' }, status: 0, stdout: Buffer.from('SENTkey\n') }, /timed out/],
+    'a signal beats a valid status and stdout': [{ signal: 'SIGKILL', status: 0, stdout: Buffer.from('SENTkey\n') }, /killed \(SIGKILL\)/],
+  }
+  for (const [name, [o, cause]] of Object.entries(refusals)) {
+    const { r } = kc(o)
+    const bad = ['k-abc', 'SECRET-STDERR', ENVKEY, 'SENT'].some((v) => (r.error ?? '').includes(v))
+    ok(`gemini loadKey: keychain ${name} refuses with its own cause, no env fallback, nothing withheld leaks`, r.key === undefined && typeof r.error === 'string' && /gemini-magora/.test(r.error) && cause.test(r.error) && !bad)
+  }
+  ok('gemini loadKey: a refusal ends "Nothing was sent. Value withheld."', kc({ status: 44 }).r.error.endsWith('Nothing was sent. Value withheld.'))
+
+  const envOnly = (env) => gemini.loadKey({ env, spawnSyncImpl: fakeSpawn(), lstatImpl: lstatNone })
+  ok('gemini loadKey: the env branch returns GEMINI_API_KEY trimmed', envOnly({ GEMINI_API_KEY: ' abc\n' }).key === 'abc')
+  ok('gemini loadKey: the env branch never spawns', (() => { const sp = fakeSpawn(); gemini.loadKey({ env: { GEMINI_API_KEY: 'x' }, spawnSyncImpl: sp, lstatImpl: lstatNone }); return sp.calls.length === 0 })())
+  const unset = envOnly({})
+  ok('gemini loadKey: the env branch with no key refuses, naming GEMINI_API_KEY', unset.key === undefined && /GEMINI_API_KEY/.test(unset.error))
+  const nl = envOnly({ GEMINI_API_KEY: 'a\nb' })
+  ok('gemini loadKey: the env branch refuses internal whitespace without echoing it', nl.key === undefined && /length=3/.test(nl.error) && !nl.error.includes('a\nb'))
+
+  for (const [name, v, cause] of [['non-latin-1', 'SENT\u20ac', /HTTP header.*length=5/], ['U+0085', 'SENT1\u0085SENT2', /internal whitespace.*length=11/], ['U+001F', 'SENT1\u001fSENT2', /internal whitespace.*length=11/], ['leading U+FEFF', '\ufeffSENT', /HTTP header.*length=5/]]) {
+    const r = envOnly({ GEMINI_API_KEY: v })
+    ok(`gemini loadKey: the env branch refuses ${name} without echoing it`, r.key === undefined && cause.test(r.error) && !r.error.includes('SENT'))
+  }
+  ok('gemini loadKey: the env branch strips Python whitespace at the edges (U+0085, U+001F) but not U+FEFF', envOnly({ GEMINI_API_KEY: '\u0085\u001fabc\u001f' }).key === 'abc' && envOnly({ GEMINI_API_KEY: '\ufeffabc' }).key === undefined)
+  ok('gemini loadKey: a keychain value is not BOM-stripped by the decoder', kc({ stdout: Buffer.from('\ufeffabc\n') }).r.key === undefined)
+
+  // Only a definite absence (ENOENT, ENOTDIR) picks the env branch; any other lstat failure refuses.
+  const lstatThrows = (code) => () => { throw Object.assign(new Error(code || 'boom'), code ? { code } : {}) }
+  const viaLstat = (code) => { const sp = fakeSpawn(); return { sp, r: gemini.loadKey({ env: { GEMINI_BILLING_SECURITY_BIN: SEAM, GEMINI_API_KEY: ENVKEY }, spawnSyncImpl: sp, lstatImpl: lstatThrows(code) }) } }
+  const eacces = viaLstat('EACCES')
+  ok('gemini loadKey: an lstat EACCES refuses, names the code, never spawns, no env fallback', eacces.r.key === undefined && /could not check .*\(EACCES\)/.test(eacces.r.error) && !eacces.r.error.includes(ENVKEY) && eacces.sp.calls.length === 0)
+  const nocode = viaLstat(undefined)
+  ok('gemini loadKey: an lstat error with no code refuses, never spawns', nocode.r.key === undefined && /could not check .*\(error\)/.test(nocode.r.error) && nocode.sp.calls.length === 0)
+  ok('gemini loadKey: an lstat ENOTDIR is absence: the env branch', viaLstat('ENOTDIR').r.key === ENVKEY)
+
+  // nothing reaches stdout, stderr or the console, for the success and for every refusal (spec §5)
+  const capture = async (fn) => {
+    const written = []
+    const ow = process.stdout.write, ew = process.stderr.write
+    const cl = { log: console.log, error: console.error, warn: console.warn, info: console.info, debug: console.debug }
+    process.stdout.write = (c) => { written[written.length] = String(c); return true }
+    process.stderr.write = (c) => { written[written.length] = String(c); return true }
+    for (const k of Object.keys(cl)) console[k] = (...a) => { written[written.length] = a.join(' ') }
+    try { await fn() } finally { process.stdout.write = ow; process.stderr.write = ew; Object.assign(console, cl) }
+    return written.join('')
+  }
+  for (const [name, o] of [['success', {}], ...Object.entries(refusals).map(([n, [x]]) => [n, x])]) {
+    let ran
+    const w1 = await capture(() => { kc({ stdout: Buffer.from('k-abc\n'), ...o }) })
+    ok(`gemini loadKey: writes nothing to stdout, stderr or the console (${name})`, w1 === '')
+    const w2 = await capture(async () => { ran = await gemini.run({ prompt: 'p', timeoutMs: 1000, env: { GEMINI_BILLING_SECURITY_BIN: SEAM, GEMINI_API_KEY: ENVKEY }, fetchImpl: fetchWith(streamStop), spawnSyncImpl: fakeSpawn({ stdout: Buffer.from('k-abc\n'), ...o }), lstatImpl: lstatFinds(SEAM) }) })
+    ok(`gemini run: writes nothing and returns neither the value nor SECRET-STDERR (${name})`, w2 === '' && !`${ran.stdout}${ran.stderr}`.includes('k-abc') && !`${ran.stdout}${ran.stderr}`.includes('SECRET-STDERR') && !`${ran.stdout}${ran.stderr}`.includes(ENVKEY))
+  }
+
+  // seam precedence: env, then process.env, then /usr/bin/security
+  const probe = (env) => { const l = lstatFinds('/never'); gemini.loadKey({ env, spawnSyncImpl: fakeSpawn(), lstatImpl: l }); return l.seen[0] }
+  withSeam('/from/process', () => {
+    ok('gemini loadKey: an env seam beats the process.env seam', probe({ GEMINI_BILLING_SECURITY_BIN: '/from/env' }) === '/from/env')
+    ok('gemini loadKey: the process.env seam applies when env lacks it', probe({}) === '/from/process')
+    ok('gemini loadKey: an empty env seam falls through to process.env', probe({ GEMINI_BILLING_SECURITY_BIN: '' }) === '/from/process')
+  })
+  withSeam('', () => ok('gemini loadKey: both seams empty -> /usr/bin/security', probe({ GEMINI_BILLING_SECURITY_BIN: '' }) === '/usr/bin/security'))
+  ok('gemini loadKey: the module-level seam is restored', process.env.GEMINI_BILLING_SECURITY_BIN === SEAM)
+
+  // run(): a keychain refusal returns exit 2 before any request
+  const before = fetchCalls.length
+  const refused = await gemini.run({ prompt: 'p', timeoutMs: 1000, env: { GEMINI_BILLING_SECURITY_BIN: SEAM, GEMINI_API_KEY: ENVKEY }, fetchImpl: fetchWith(streamStop), spawnSyncImpl: fakeSpawn({ status: 44 }), lstatImpl: lstatFinds(SEAM) })
+  ok('gemini run: a keychain refusal is exit 2, names gemini-magora, sends nothing', refused.exitCode === 2 && /gemini-magora/.test(refused.stderr) && fetchCalls.length === before && !refused.stderr.includes(ENVKEY))
+  // The key check comes before the size check: an over-cap input still refuses on the key, not the size.
+  const refusedOverCap = await gemini.run({ prompt: 'p', diffBytes: 400_001, timeoutMs: 1000, env: { GEMINI_BILLING_SECURITY_BIN: SEAM, GEMINI_API_KEY: ENVKEY }, fetchImpl: fetchWith(streamStop), spawnSyncImpl: fakeSpawn({ status: 44 }), lstatImpl: lstatFinds(SEAM) })
+  ok('gemini run: the key refusal precedes the size check', refusedOverCap.exitCode === 2 && /security exited 44/.test(refusedOverCap.stderr) && !/400000/.test(refusedOverCap.stderr) && fetchCalls.length === before)
+  const viaKc = await gemini.run({ prompt: 'p', timeoutMs: 1000, env: { GEMINI_BILLING_SECURITY_BIN: SEAM }, fetchImpl: fetchWith(streamStop), spawnSyncImpl: fakeSpawn({ stdout: Buffer.from('KC-KEY\n') }), lstatImpl: lstatFinds(SEAM) })
+  ok('gemini run: the keychain key is the one sent', viaKc.exitCode === 0 && fetchCalls[fetchCalls.length - 1].init.headers['x-goog-api-key'] === 'KC-KEY')
+  ok('gemini parity: the Python source carries the same service and seam names', (() => { const py = readFileSync(new URL('../gemini_review.py', import.meta.url), 'utf8'); return py.includes('KEYCHAIN_SERVICE = "gemini-magora"') && py.includes('SECURITY_SEAM_VAR = "GEMINI_BILLING_SECURITY_BIN"') })())
+}
 
 // the key never appears, even when the transport or the server quotes it
 {

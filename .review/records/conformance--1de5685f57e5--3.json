@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "type": "conformance",
+  "slot": "conformance",
+  "input": {
+    "kind": "pr",
+    "identity": "1de5685f57e5933365501c7450e5619da5746fa4",
+    "mergeBase": "7aca5e92215198921de380aea53e996a3f577614",
+    "head": "a476ab532f2dad0a3f0e5c61564d2dd0b76ec381"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [
+    {
+      "id": "D11",
+      "severity": "P3",
+      "summary": "D11: T1 specifies testing the relative-executable guard with ['security', '-h']; the diff instead uses ['magora-no-such-security-binary'], a harmless safety improvement that prevents a broken guard from launching the real security binary.",
+      "file": "scripts/review/test_gemini_review.py",
+      "line": 95,
+      "disposition": {
+        "kind": "justified-deviation",
+        "reason": "see Deviations"
+      }
+    }
+  ],
+  "supersedes": "conformance--1de5685f57e5--2",
+  "conformance": {
+    "tasks": [
+      "T1",
+      "T2",
+      "T3",
+      "T4"
+    ],
+    "deviations": [
+      "D11"
+    ],
+    "commands": [
+      {
+        "cmd": "npm test",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run lint:ratchet",
+        "exit": 0
+      }
+    ],
+    "plan": {
+      "path": "docs/superpowers/plans/2026-12-21-gemini-magora-keychain.md",
+      "blob": "42c63ad6f7973f9b2b1a567591d28f9dc7662c05"
+    }
+  },
+  "createdAt": "2026-12-26T18:48:13.186Z"
+}
