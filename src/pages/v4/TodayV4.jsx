@@ -11,6 +11,8 @@ import FeedCardV4 from '../../components/v4/FeedCardV4'
 import '../../components/v4/v4.css'
 
 const QUIET_TEXT = "Quiet so far today. Go outside. We'll tell you if something sings."
+// Shown instead of the quiet-day card when a feed read failed: an empty list then means "unknown", not quiet.
+const UNKNOWN_TEXT = "Couldn't check what's been heard today. The feed below will try again."
 
 function NowStrip({ item }) {
   const time = item.d?.detected_at ? toMountainTime(item.d.detected_at, false) : ''
@@ -75,7 +77,7 @@ export default function TodayV4() {
         {loading ? (
           <div className="v4-today-placeholder v4-today-heard-ph" aria-hidden="true" />
         ) : view.quiet ? (
-          <p className="v4-today-quiet">{QUIET_TEXT}</p>
+          <p className="v4-today-quiet">{error || partialFeedError ? UNKNOWN_TEXT : QUIET_TEXT}</p>
         ) : (
           <div className="v4-today-voices">
             {view.cards.map(({ d, node }) => (

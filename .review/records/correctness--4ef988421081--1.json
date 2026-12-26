@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "type": "prepush",
+  "slot": "correctness",
+  "input": {
+    "kind": "pr",
+    "identity": "4ef988421081f447498d0ac158b5db17d737f2bb",
+    "mergeBase": "197467c0dd262131b82b4e469f75ddda9a1beccc",
+    "head": "9c2b543913ac5cdccf5cf8dcac5517bb91631ac5"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "fail",
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "P2",
+      "summary": "A failed detections query empties detections and ends loading, so this branch incorrectly announces “Quiet so far today” during network failures; distinguish unavailable detection data from a successfully loaded quiet day.",
+      "file": "src/pages/v4/TodayV4.jsx",
+      "line": 77
+    }
+  ],
+  "supersedes": null,
+  "createdAt": "2026-12-26T02:58:02.859Z"
+}
