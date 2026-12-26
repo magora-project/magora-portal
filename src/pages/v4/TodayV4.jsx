@@ -119,7 +119,11 @@ export default function TodayV4() {
             ))}
           </div>
         ) : loading ? (
-          <div className="v4-today-empty">Loading...</div>
+          <div className="v4-today-feed" role="status">
+            <span className="v4-visually-hidden">Loading the feed</span>
+            <div className="v4-today-placeholder v4-today-heard-ph" aria-hidden="true" />
+            <div className="v4-today-placeholder v4-today-heard-ph" aria-hidden="true" />
+          </div>
         ) : error ? (
           <div className="v4-today-empty">
             <div className="v4-today-empty-title">Couldn&apos;t reach the network</div>

@@ -175,7 +175,11 @@
 .v4-today-section { padding: 20px 16px 8px; }
 .v4-today-voices { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 12px; }
 @media (min-width: 900px) { .v4-today-voices { grid-template-columns: repeat(3, 1fr); } }
-.v4-today-quiet { margin: 12px 0 0; font-family: var(--font-body); font-size: 15px; line-height: 1.5; color: var(--c-forest-text-sub); }
+.v4-today-quiet {
+  margin: 12px 0 0; padding: 16px 18px; max-width: 520px; box-sizing: border-box;
+  background: var(--c-forest-card); border-radius: 14px;
+  font-family: var(--font-body); font-size: 15px; line-height: 1.5; color: var(--c-forest-text-sub);
+}
 .v4-today-feed-heading { margin: 0 0 12px; font-family: var(--font-body); font-size: 18px; font-weight: 700; color: var(--c-forest-text); }
 .v4-today-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
 .v4-today-tab {
