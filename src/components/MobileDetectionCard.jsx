@@ -3,19 +3,11 @@ import { Link } from 'react-router-dom'
 import { MIN_CONFIDENCE } from '../lib/supabase'
 import { isHiddenSpecies } from '../lib/hiddenSpecies'
 import { AMBER } from '../lib/listen'
+import { relativeTime } from '../lib/relativeTime'
 
 const C = {
   card: 'var(--c-forest-card)', border: 'var(--c-forest-border)',
   text: 'var(--c-forest-text)', textSub: 'var(--c-forest-text-sub)', textMuted: 'var(--c-forest-text-muted)',
-}
-
-function relativeTime(iso) {
-  const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000))
-  if (mins < 1) return 'just now'
-  if (mins < 60) return `${mins} min ago`
-  const hrs = Math.round(mins / 60)
-  if (hrs < 24) return `${hrs}h ago`
-  return `${Math.round(hrs / 24)}d ago`
 }
 
 // A mobile "Listen" in the feed — visually distinct from node DetectionCards

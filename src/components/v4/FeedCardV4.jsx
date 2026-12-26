@@ -5,6 +5,7 @@ import { onInsightClick } from '../../lib/todaySelectors'
 import { MIN_CONFIDENCE } from '../../lib/confidence'
 import { isHiddenSpecies } from '../../lib/hiddenSpecies'
 import { toMountainTime } from '../DetectionCard'
+import { relativeTime } from '../../lib/relativeTime'
 import './v4.css'
 
 // One insight button + panel. Stored text wins and never triggers a request; the click goes
@@ -81,7 +82,7 @@ function ListenRow({ row, insightHook }) {
   return (
     <article className="v4-fc v4-fc-listen">
       <div className="v4-fc-body">
-        <Meta>Listen{when ? ` · ${toMountainTime(when, false)}` : ''}</Meta>
+        <Meta>Listen{when ? ` · ${relativeTime(when)}` : ''}</Meta>
         <div className="v4-fc-sci">
           {row.capture_count > 1
             ? `A field session from someone in the network, ${row.capture_count} spots`
