@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "type": "plan",
+  "slot": "plan",
+  "input": {
+    "kind": "blob",
+    "identity": "f490a339a3d568faa9fa0e6a56897a4bc9749d60",
+    "path": "docs/superpowers/plans/2026-12-22-unused-endpoints-cron-auth.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [],
+  "supersedes": "plan--c796619bc490--1",
+  "rev": "f29d77e5fb4b0a235de063a2486a56ef79a945b8",
+  "tasks": [
+    "T5"
+  ],
+  "createdAt": "2026-12-26T21:48:19.480Z"
+}
