@@ -9,7 +9,7 @@ export default function DoorCard({ to, onClick, image, label, gloss }) {
     <>
       {image ? <img className="v4-door-img" src={image} alt="" /> : null}
       <span className="v4-door-text">
-        <span className="v4-door-label">{label}</span>
+        <span className="v4-door-label v4-visually-hidden">{label}{hasGloss ? ' ' : null}</span>
         {hasGloss ? <span className="v4-door-gloss">{gloss}</span> : null}
       </span>
     </>
