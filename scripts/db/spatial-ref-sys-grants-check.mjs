@@ -1,5 +1,7 @@
 // Read-only check of the table privileges on public.spatial_ref_sys (a PostGIS table): anon and
 // authenticated must hold no write privilege, must still read it, and SRID 4326 must be present.
+// The write privileges include MAINTAIN, which exists from PostgreSQL 17; on an older server its
+// has_table_privilege query errors, and runChecks reports that as a FAIL of the first check.
 //
 //   node scripts/db/spatial-ref-sys-grants-check.mjs --db-url-env NAME
 //
@@ -9,7 +11,7 @@ import { pathToFileURL } from 'node:url'
 import { connect } from './pg.mjs'
 import { runChecks } from './insight-lockdown-check.mjs'
 
-export const WRITE_PRIVILEGES = ['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'TRIGGER', 'REFERENCES']
+export const WRITE_PRIVILEGES = ['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'TRIGGER', 'REFERENCES', 'MAINTAIN']
 export const ROLES = ['anon', 'authenticated']
 
 const HAS_PRIV = "select has_table_privilege($1, 'public.spatial_ref_sys', $2) as v"

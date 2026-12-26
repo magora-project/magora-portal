@@ -26,11 +26,20 @@ ok('all clear -> 0 failures', (await run(base())) === 0)
   ok('a held write privilege is named', lines.some((l) => l.startsWith('FAIL') && l.includes('anon TRUNCATE')), JSON.stringify(lines))
 }
 
+{
+  // PostgreSQL 17 adds MAINTAIN (VACUUM, ANALYZE, REINDEX, LOCK TABLE); production holds it.
+  const s = base(); s.held.add('authenticated:MAINTAIN')
+  const lines = []
+  const n = await run(s, (l) => { lines[lines.length] = l })
+  ok('a held MAINTAIN fails -> 1', n === 1, String(n))
+  ok('a held MAINTAIN is named', lines.some((l) => l.startsWith('FAIL') && l.includes('authenticated MAINTAIN')), JSON.stringify(lines))
+}
+
 ok('missing SELECT fails', (await run({ held: new Set(['anon:SELECT']), srid4326: 1 })) === 1)
 ok('missing SRID 4326 fails', (await run({ ...base(), srid4326: 0 })) === 1)
 ok('a throwing query is a FAIL, not a crash',
   (await runChecks(checks({ one: async () => { throw new Error('boom') } }), { log: silent })) === 3)
-ok('WRITE_PRIVILEGES', JSON.stringify(WRITE_PRIVILEGES) === JSON.stringify(['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'TRIGGER', 'REFERENCES']))
+ok('WRITE_PRIVILEGES', JSON.stringify(WRITE_PRIVILEGES) === JSON.stringify(['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'TRIGGER', 'REFERENCES', 'MAINTAIN']))
 ok('ROLES', JSON.stringify(ROLES) === JSON.stringify(['anon', 'authenticated']))
 
 // main(): drives the real connect() in scripts/db/pg.mjs with a fake pg Client, capturing console.
