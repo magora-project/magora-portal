@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "pr": 146,
+  "slots": [
+    {
+      "bot": "coderabbit",
+      "status": "covered",
+      "by": "check:160820656261"
+    },
+    {
+      "bot": "codex",
+      "status": "covered",
+      "by": "codex-comment:8098768915@f59ea7e3c0c5"
+    }
+  ],
+  "findings": [
+    {
+      "id": "thread:PRRT_kwDOSsky087JKZfS",
+      "source": "codex",
+      "severity": "P2",
+      "disposition": { "kind": "fixed", "commit": "2191f926774c006860a8077acd6c295314dfe786" }
+    }
+  ],
+  "reclassified": [],
+  "writtenAt": "2026-12-26T21:51:46.190Z"
+}

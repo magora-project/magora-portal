@@ -12,6 +12,7 @@ import DonatePage from './pages/DonatePage'
 import JournalPage from './pages/JournalPage'
 import DonatePrompt from './components/DonatePrompt'
 import BrandPage from './components/BrandPage'
+import TodayV4 from './pages/v4/TodayV4'
 import NavbarV4 from './components/v4/NavbarV4'
 import PreviewChip from './components/v4/PreviewChip'
 import { AuthProvider } from './lib/auth'
@@ -31,7 +32,7 @@ function App() {
           <BrandPage current={Navbar} v4={NavbarV4} />
           <main className="main-content">
             <Routes>
-              <Route path="/" element={<BrandPage current={MapPage} />} />
+              <Route path="/" element={<BrandPage current={MapPage} v4={TodayV4} />} />
               <Route path="/node/:id" element={<BrandPage current={NodePage} />} />
               <Route path="/node/:id/report/:date" element={<BrandPage current={NodeReportPage} />} />
               <Route path="/species/:name" element={<BrandPage current={SpeciesPage} />} />
