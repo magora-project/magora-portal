@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "type": "conformance",
+  "slot": "conformance",
+  "input": {
+    "kind": "pr",
+    "identity": "ff20d0b5f4c914f1c7d4a1a5e4eab204eb5d1cd4",
+    "mergeBase": "02ec7af9738f8341d2c0b3a482fc602c4213cd0a",
+    "head": "8d32b15ec068646ad5963c01f4c4f3d592c18bca"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [
+    {
+      "id": "conformance--e0839c8937fc--1#D11",
+      "severity": "P3",
+      "summary": "D11: T1 requires the fake security binary to exit 44 for any unexpected argv, but it checks only the fourth argument, accepting incorrect commands, flags, or extra arguments.",
+      "file": "scripts/review/test_gemini_review.py",
+      "line": 72,
+      "disposition": {
+        "kind": "fixed",
+        "by": "conformance--ff20d0b5f4c9--1"
+      }
+    },
+    {
+      "id": "conformance--e0839c8937fc--1#D12",
+      "severity": "P3",
+      "summary": "D12: The plan requires Python key refusal before stdin is read, but the main() tests provide readable StringIO input, so they do not enforce that safeguard despite the implementation providing it.",
+      "file": "scripts/review/test_gemini_review.py",
+      "line": 253,
+      "disposition": {
+        "kind": "fixed",
+        "by": "conformance--ff20d0b5f4c9--1"
+      }
+    },
+    {
+      "id": "conformance--e0839c8937fc--1#D13",
+      "severity": "P3",
+      "summary": "D13: The plan requires Node key refusal before the size check, but the refusal test uses a small prompt, so reversing those checks would remain undetected.",
+      "file": "scripts/review/adapters/adapters.test.mjs",
+      "line": 289,
+      "disposition": {
+        "kind": "fixed",
+        "by": "conformance--ff20d0b5f4c9--1"
+      }
+    }
+  ],
+  "supersedes": "conformance--e0839c8937fc--1",
+  "conformance": {
+    "tasks": [
+      "T1",
+      "T2",
+      "T3",
+      "T4"
+    ],
+    "deviations": [],
+    "commands": [
+      {
+        "cmd": "npm test",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run lint:ratchet",
+        "exit": 0
+      }
+    ],
+    "plan": {
+      "path": "docs/superpowers/plans/2026-12-21-gemini-magora-keychain.md",
+      "blob": "ffb24b73890d48325193ce75a46c079241005d7f"
+    }
+  },
+  "createdAt": "2026-12-22T03:52:48.232Z"
+}

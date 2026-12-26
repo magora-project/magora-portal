@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "type": "conformance",
+  "slot": "conformance",
+  "input": {
+    "kind": "pr",
+    "identity": "e0839c8937fc7f6dd851186f111e2a681a5a7c10",
+    "mergeBase": "02ec7af9738f8341d2c0b3a482fc602c4213cd0a",
+    "head": "61c6b4082322506d38892793642bef4aed1aa200"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [
+    {
+      "id": "D11",
+      "severity": "P3",
+      "summary": "D11: T1 requires the fake security binary to exit 44 for any unexpected argv, but it checks only the fourth argument, accepting incorrect commands, flags, or extra arguments.",
+      "file": "scripts/review/test_gemini_review.py",
+      "line": 72
+    },
+    {
+      "id": "D12",
+      "severity": "P3",
+      "summary": "D12: The plan requires Python key refusal before stdin is read, but the main() tests provide readable StringIO input, so they do not enforce that safeguard despite the implementation providing it.",
+      "file": "scripts/review/test_gemini_review.py",
+      "line": 253
+    },
+    {
+      "id": "D13",
+      "severity": "P3",
+      "summary": "D13: The plan requires Node key refusal before the size check, but the refusal test uses a small prompt, so reversing those checks would remain undetected.",
+      "file": "scripts/review/adapters/adapters.test.mjs",
+      "line": 289
+    }
+  ],
+  "supersedes": null,
+  "conformance": {
+    "tasks": [
+      "T1",
+      "T2",
+      "T3",
+      "T4"
+    ],
+    "deviations": [
+      "D11",
+      "D12",
+      "D13"
+    ],
+    "commands": [
+      {
+        "cmd": "npm test",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run lint:ratchet",
+        "exit": 0
+      }
+    ],
+    "plan": {
+      "path": "docs/superpowers/plans/2026-12-21-gemini-magora-keychain.md",
+      "blob": "ffb24b73890d48325193ce75a46c079241005d7f"
+    }
+  },
+  "createdAt": "2026-12-22T03:49:22.144Z"
+}

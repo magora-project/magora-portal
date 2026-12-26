@@ -14,6 +14,10 @@ writeFileSync(emptyConfig, '')
 process.env.GIT_CONFIG_GLOBAL = emptyConfig
 process.env.GIT_CONFIG_NOSYSTEM = '1'
 
+// Keep every Gemini call off the real keychain: the seam names a missing path, so the env branch is taken.
+process.env.GEMINI_BILLING_SECURITY_BIN = '/nonexistent/gemini-billing-test/security'
+if (process.env.GEMINI_BILLING_SECURITY_BIN !== '/nonexistent/gemini-billing-test/security') { console.error('seam not set'); process.exit(1) }
+
 const { DIFF_ARGS, geminiDiff, git, inputIdentity, mergeBase } = await import('./identity.mjs')
 const { readRecords, undisposedBlocking, writeRecord } = await import('./records.mjs')
 const { classifyOutcome, defaultPromptFor, pickReviewer, planTaskSections, runCli, timeoutMinutes } = await import('./runner.mjs')
