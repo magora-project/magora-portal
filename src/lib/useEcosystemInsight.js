@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { postInsight } from './insightClient'
 import { mobileInsightBody, sessionInsightBody } from './insightRequests'
 
 // Shared state + generation for the mobile "What's the ecosystem saying?" insight,
@@ -14,14 +15,8 @@ export function useEcosystemInsight() {
   async function requestInsight(m) {
     setInsights(prev => ({ ...prev, [m.id]: { loading: true } }))
     try {
-      const res = await fetch('/api/insight', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(mobileInsightBody(m)),
-      })
-      if (!res.ok) throw new Error()
-      const data = await res.json()
-      setInsights(prev => ({ ...prev, [m.id]: { text: data.insight } }))
+      const text = await postInsight(mobileInsightBody(m), { fetch: window.fetch.bind(window) })
+      setInsights(prev => ({ ...prev, [m.id]: { text } }))
     } catch {
       setInsights(prev => ({ ...prev, [m.id]: { error: true } }))
     }
@@ -39,14 +34,8 @@ export function useSessionInsight() {
   async function requestInsight(s) {
     setInsights(prev => ({ ...prev, [s.id]: { loading: true } }))
     try {
-      const res = await fetch('/api/insight', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(sessionInsightBody(s)),
-      })
-      if (!res.ok) throw new Error()
-      const data = await res.json()
-      setInsights(prev => ({ ...prev, [s.id]: { text: data.insight } }))
+      const text = await postInsight(sessionInsightBody(s), { fetch: window.fetch.bind(window) })
+      setInsights(prev => ({ ...prev, [s.id]: { text } }))
     } catch {
       setInsights(prev => ({ ...prev, [s.id]: { error: true } }))
     }

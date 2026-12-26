@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "type": "conformance",
+  "slot": "conformance",
+  "input": {
+    "kind": "pr",
+    "identity": "ef03add14a9a1040951ebb4b919f1ce00b982dcc",
+    "mergeBase": "c6faecf378ef677b7b344087fd47fddc1a61f6ed",
+    "head": "08b5fde5d50c011c85f4710307577d3363e36deb"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [
+    {
+      "id": "conformance--ba4f0110d37f--1#D19",
+      "severity": "P3",
+      "summary": "D19: Task 4 promises that disabling withAci sends no ACI query and keeps aciLogs empty; the diff implements the guard but adds no test protecting that safeguard.",
+      "file": "src/lib/useTodayFeed.js",
+      "line": 116,
+      "disposition": {
+        "kind": "fixed",
+        "by": "conformance--ef03add14a9a--1"
+      }
+    }
+  ],
+  "supersedes": "conformance--ba4f0110d37f--1",
+  "conformance": {
+    "tasks": [
+      "T1",
+      "T2",
+      "T3",
+      "T4"
+    ],
+    "deviations": [],
+    "commands": [
+      {
+        "cmd": "node src/lib/insightClient.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "node src/lib/mapSections.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "node src/lib/feedItems.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "npm test",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run lint:ratchet",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run build",
+        "exit": 0
+      }
+    ],
+    "plan": {
+      "path": "docs/superpowers/plans/2026-12-07-portal-v4-today.md",
+      "blob": "f0f4a45c1c7e89281b6c10da56dfd20df73c6ceb"
+    }
+  },
+  "createdAt": "2026-12-22T10:19:07.559Z"
+}

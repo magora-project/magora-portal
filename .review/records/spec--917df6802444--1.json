@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "type": "spec",
+  "slot": "spec",
+  "input": {
+    "kind": "blob",
+    "identity": "917df6802444fd2c051efb7163cdac56a95a1845",
+    "path": "docs/superpowers/specs/2026-12-07-portal-v4-today-design.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [],
+  "supersedes": "spec--aa094dfce12d--1",
+  "createdAt": "2026-12-25T05:02:44.829Z"
+}

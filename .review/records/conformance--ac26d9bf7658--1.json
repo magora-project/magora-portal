@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "type": "conformance",
+  "slot": "conformance",
+  "input": {
+    "kind": "pr",
+    "identity": "ac26d9bf76580d7936526ce062c1ae0986d62d23",
+    "mergeBase": "c6faecf378ef677b7b344087fd47fddc1a61f6ed",
+    "head": "905c87652666a6ff02db238514c78fe6be808362"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [],
+  "supersedes": "conformance--ef03add14a9a--1",
+  "conformance": {
+    "tasks": [
+      "T1",
+      "T2",
+      "T3",
+      "T4"
+    ],
+    "deviations": [],
+    "commands": [
+      {
+        "cmd": "node src/lib/insightClient.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "node src/lib/mapSections.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "node src/lib/feedItems.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "npm test",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run lint:ratchet",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run build",
+        "exit": 0
+      }
+    ],
+    "plan": {
+      "path": "docs/superpowers/plans/2026-12-07-portal-v4-today.md",
+      "blob": "584481812153feffe70ea2fdd3797a4668f6dab3"
+    }
+  },
+  "createdAt": "2026-12-25T05:07:36.335Z"
+}
