@@ -93,8 +93,9 @@ relocatable), and dropping and re-creating it would cascade into every geography
        `anon`, `authenticated` and each privilege in INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER,
        REFERENCES, MAINTAIN, `has_table_privilege(role, 'public.spatial_ref_sys', priv)`. Passes
        when every answer is false; otherwise lists the held pairs. MAINTAIN exists from
-       PostgreSQL 17; on an older server its query errors, and `runChecks` reports that as a FAIL,
-       not a pass. The check's name stays as above, so a passing line still reads the same.
+       PostgreSQL 17; on an older server its query errors, and the check FAILs, naming each such
+       pair as unverified by its error code and still listing every other held pair (a failed
+       query never stops the loop). The check's name stays as above, so a passing line still reads the same.
      - `anon and authenticated can still read public.spatial_ref_sys`: `has_table_privilege` SELECT
        is true for both.
      - `SRID 4326 is present`: `select count(*) from public.spatial_ref_sys where srid = 4326` is 1.

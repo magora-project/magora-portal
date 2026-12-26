@@ -1,7 +1,8 @@
 // Read-only check of the table privileges on public.spatial_ref_sys (a PostGIS table): anon and
 // authenticated must hold no write privilege, must still read it, and SRID 4326 must be present.
 // The write privileges include MAINTAIN, which exists from PostgreSQL 17; on an older server its
-// has_table_privilege query errors, and runChecks reports that as a FAIL of the first check.
+// has_table_privilege query errors, and the first check FAILs naming each such pair as unverified,
+// still listing every other held pair.
 //
 //   node scripts/db/spatial-ref-sys-grants-check.mjs --db-url-env NAME
 //
@@ -22,7 +23,15 @@ export function checks({ one }) {
   return [
     ['anon and authenticated hold no write privilege on public.spatial_ref_sys', async () => {
       const bad = []
-      for (const role of ROLES) for (const priv of WRITE_PRIVILEGES) if (await held(role, priv)) bad.push(`${role} ${priv}`)
+      // A pair whose query fails is listed as unverified (by error code only) and the loop goes on,
+      // so one unsupported privilege cannot hide the pairs after it.
+      for (const role of ROLES) for (const priv of WRITE_PRIVILEGES) {
+        try {
+          if (await held(role, priv)) bad.push(`${role} ${priv}`)
+        } catch (e) {
+          bad.push(`${role} ${priv} (query failed: ${e?.code ?? 'no code'})`)
+        }
+      }
       return bad.length === 0 ? true : `held: ${bad.join(', ')}`
     }],
     ['anon and authenticated can still read public.spatial_ref_sys', async () => {
