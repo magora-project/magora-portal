@@ -106,7 +106,9 @@ export default async function handler(req, res) {
       // The node was listed a moment ago, so not finding it is a failed read, not a quiet day. The
       // schedule does not come back to this period, so the digest has to show it.
       if (nodeUnread) console.warn(`report-cron ${cadence} node ${node.id}: node read failed`)
-      if (error || nodeUnread) summary.errors += 1
+      const unsaved = Boolean(report) && !report.saved
+      if (unsaved) console.warn(`report-cron ${cadence} node ${node.id}: report not saved`)
+      if (error || nodeUnread || unsaved) summary.errors += 1
       else if (!report) summary.quiet += 1
       else if (cached) summary.cached += 1
       else summary.generated += 1

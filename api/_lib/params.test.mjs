@@ -19,7 +19,7 @@ test('isReportDate accepts no date or a real calendar date for every cadence', (
   for (const cadence of CADENCES) {
     assert.equal(isReportDate(cadence, undefined), true, cadence)
     assert.equal(isReportDate(cadence, '2026-12-26'), true, cadence)
-    for (const bad of ['2026-02-30', '2026-13-01', '+002026-12-26', '2026-1-5', '', null, 20261226, ['2026-12-26']]) {
+    for (const bad of ['0099-01-01', '0999-12-31', '2026-02-30', '2026-13-01', '+002026-12-26', '2026-1-5', '', null, 20261226, ['2026-12-26']]) {
       assert.equal(isReportDate(cadence, bad), false, `${cadence} ${JSON.stringify(bad)}`)
     }
   }
@@ -30,6 +30,10 @@ test('isReportDate accepts a season key or a year key only for its own cadence',
     assert.equal(isReportDate(cadence, '2026-winter'), cadence === 'seasonal', cadence)
     assert.equal(isReportDate(cadence, '2026'), cadence === 'annual', cadence)
     assert.equal(isReportDate(cadence, '2026-monsoon'), false, cadence)
+    // Date.UTC reads the years 0 to 99 as 1900 to 1999.
+    for (const old of ['0099', '0100', '0099-summer', '0100-winter']) {
+      assert.equal(isReportDate(cadence, old), false, `${cadence} ${old}`)
+    }
   }
 })
 

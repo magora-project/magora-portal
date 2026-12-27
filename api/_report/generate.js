@@ -75,7 +75,7 @@ export async function generateReportForNode(nodeId, cadence, dateOrKey, voice = 
   const served = () => ({
     periodKey,
     cached: true,
-    report: { payload: cached.payload, narrative: cached.narrative, voice: cached.voice, model: cached.model, cached: true },
+    report: { payload: cached.payload, narrative: cached.narrative, voice: cached.voice, model: cached.model, cached: true, saved: true },
   })
   // A node that could not be read is reported to the caller: nothing can be rebuilt for it, and a
   // season named without its latitude may be the other hemisphere's.
@@ -111,9 +111,11 @@ export async function generateReportForNode(nodeId, cadence, dateOrKey, voice = 
   if (out.error) return { periodKey, error: out.error }
 
   // Persist (service_role write), unless the build is too close to the period's end (maySaveReport):
-  // the report is then returned unsaved. Best-effort: a failed write just regenerates next time.
+  // the report is then returned unsaved. Best-effort: a failed write just regenerates next time. `saved`
+  // tells the caller whether the report's public link leads to this text.
+  let saved = false
   if (maySaveReport(startedAt, window.end, Date.now())) {
-    await sbRpcService('set_node_report', {
+    saved = await sbRpcService('set_node_report', {
       p_node_id: nodeId,
       p_cadence: cadence,
       p_period_key: periodKey,
@@ -121,8 +123,11 @@ export async function generateReportForNode(nodeId, cadence, dateOrKey, voice = 
       p_narrative: out.text,
       p_voice: out.voice,
       p_model: out.model,
-    }).catch((e) => console.warn('set_node_report failed:', e.message))
+    }).then(() => true, (e) => {
+      console.warn('set_node_report failed:', e.message)
+      return false
+    })
   }
 
-  return { periodKey, cached: false, report: { payload, narrative: out.text, voice: out.voice, model: out.model, cached: false } }
+  return { periodKey, cached: false, report: { payload, narrative: out.text, voice: out.voice, model: out.model, cached: false, saved } }
 }

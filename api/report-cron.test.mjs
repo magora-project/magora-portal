@@ -89,12 +89,20 @@ const PARTIAL = {
 }
 const FINAL = { ...PARTIAL, generated_at: '2999-01-01T00:00:00Z', narrated_at: '2999-01-01T00:00:01Z' }
 
-async function cron(cadence, nodeRead, stored) {
+// answer(url) => { ok, body } overrides the reply for one request.
+async function cron(cadence, nodeRead, stored, answer) {
   return run('s3', async () => {
     const calls = []
     globalThis.fetch = async url => {
       const u = String(url)
       calls[calls.length] = u
+      const own = answer?.(u)
+      if (own) {
+        return {
+          ok: own.ok, status: own.ok ? 200 : 500, json: async () => own.body, text: async () => JSON.stringify(own.body),
+          headers: { get: () => null },
+        }
+      }
       const rows = u.includes('/nodes?select=') ? [{ id: 'n1', name: 'Creek', is_active: true }]
         : u.includes('/nodes?id=') ? nodeRead
         : u.includes('/node_reports?') ? stored
@@ -143,4 +151,29 @@ test('a finished row is cached, and a node that has since stopped listening is q
   assert.deepEqual(counts((await cron('annual', null, [FINAL])).body), { generated: 0, cached: 1, quiet: 0, errors: 0 })
   const stopped = [{ id: 'n1', name: 'Creek', is_active: false }]
   assert.deepEqual(counts((await cron('annual', stopped, [])).body), { generated: 0, cached: 0, quiet: 1, errors: 0 })
+})
+
+test('a finished period whose save fails is an error, not generated', async () => {
+  const active = [{ id: 'n1', name: 'Creek', is_active: true }]
+  const heard = [{ species_name: 'American Robin', confidence: 0.9, detected_at: '2020-06-01T12:00:00Z' }]
+  const model = { content: [{ type: 'text', text: 'A robin was here.' }] }
+  const key = process.env.ANTHROPIC_API_KEY
+  process.env.ANTHROPIC_API_KEY = 'k'
+  try {
+    for (const [saveOk, expected] of [
+      [true, { generated: 1, cached: 0, quiet: 0, errors: 0 }],
+      [false, { generated: 0, cached: 0, quiet: 0, errors: 1 }],
+    ]) {
+      const out = await cron('annual', active, [], u =>
+        u.includes('api.anthropic.com') ? { ok: true, body: model }
+          : u.includes('/rpc/set_node_report') ? { ok: saveOk, body: null }
+          : u.includes('/detections?') ? { ok: true, body: heard }
+          : null)
+      assert.deepEqual(counts(out.body), expected)
+      assert.equal(out.warnings.some(w => w === 'report-cron annual node n1: report not saved'), !saveOk)
+    }
+  } finally {
+    if (key === undefined) delete process.env.ANTHROPIC_API_KEY
+    else process.env.ANTHROPIC_API_KEY = key
+  }
 })

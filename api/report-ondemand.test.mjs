@@ -64,7 +64,7 @@ function withFetch(opts, fn) {
     if (u.startsWith(SB)) {
       const path = u.slice(SB.length)
       call.path = path
-      if (path === 'rpc/set_node_report') return reply(200, null)
+      if (path === 'rpc/set_node_report') return reply(opts.saveStatus ?? 200, null)
       opts.onRead?.(path)
       const hit = routes.find(([prefix]) => path.startsWith(prefix))
       return reply(opts.status?.(path) ?? 200, hit ? hit[1] : [])
@@ -331,7 +331,47 @@ test('a failed rebuild leaves the row alone', () =>
     assert.deepEqual(rpcCalls(calls).map(c => c.path), [])
   }))
 
+// A read that fails must not pass for "nothing was detected" or "never heard here before": the row it
+// would write is final once the period has ended.
+const DETECTION_READS = [
+  ['the period\'s detections', 'daily', q => q.get('select') === 'species_name,confidence,detected_at'],
+  ['whether a species was heard before', 'daily', q => q.has('species_name')],
+  ['the species heard before the year', 'annual', q => q.get('select') === 'species_name'],
+]
+for (const [what, cadence, isRead] of DETECTION_READS) {
+  test(`a failed read of ${what} saves nothing and keeps the stored row`, () => {
+    let failed = 0
+    const report = row(at(NOW, -7 * HOUR))
+    const status = path => {
+      if (!path.startsWith('detections?') || !isRead(new URLSearchParams(path.slice(path.indexOf('?'))))) return 200
+      failed += 1
+      return 503
+    }
+    return withFetch({ report, status }, async calls => {
+      const res = await post({ node_id: ID, cadence })
+      assert.ok(failed > 0, 'the read was made')
+      assert.equal(res.statusCode, 500, JSON.stringify(res.payload))
+      assert.deepEqual(res.payload, { error: 'read failed: detections' })
+      assert.equal(modelCalls(calls).length, 0, 'no model call')
+      assert.deepEqual(rpcCalls(calls).map(c => c.path), [])
+    })
+  })
+}
+
+test('a report says whether it is stored, so the page can offer its link', async () => {
+  const saved = async opts => {
+    let out
+    await withFetch(opts, async () => { out = (await post(DAILY)).payload.report.saved })
+    return out
+  }
+  assert.equal(await saved({}), true, 'built and saved')
+  assert.equal(await saved({ report: row(NOW) }), true, 'served from the store')
+  assert.equal(await saved({ now: '2026-12-26T23:56:00.000Z' }), false, 'too close to the end to save')
+  assert.equal(await saved({ saveStatus: 500 }), false, 'the save failed')
+})
+
 const BAD_DATES = [
+  '0099-01-01',
   '2026-02-30', '+002026-12-26', '2026-1-5', 20261226, ['2026-12-26'], null, { toString: 1 },
 ]
 const BAD_INPUT = [

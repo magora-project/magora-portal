@@ -18,8 +18,8 @@
 // store is jsonb + free-text cadence/period_key, so the seasonal/annual builders add fields with
 // NO migration. Seasonal/annual are node-internal phenology only (no external baseline in v1.1).
 
-import { pgFetch, rowToPayload } from '../_pulse/db.js'
-import { nodeCoords, aciMean, hasPriorDetection } from '../_pulse/sources.js'
+import { pgFetch, pgFetchOrThrow, rowToPayload } from '../_pulse/db.js'
+import { nodeCoords, aciMean } from '../_pulse/sources.js'
 import { assignSurfaces } from '../_pulse/select.js'
 import { PULSE_CONFIG } from '../_pulse/payload.js'
 import { classifyLabel, isVoice } from './labels.js'
@@ -213,19 +213,20 @@ function weekStartKey(d) {
 // PostgREST enforces a server-side db-max-rows cap (1000) that silently truncates a GET regardless
 // of `limit`. Because "numbers are facts", we page via limit+offset until a short page returns, so
 // the aggregation sees EVERY non-quarantined detection in the window — daily OR season/year-long.
+// Every detections read here throws when it fails: a report saved after its period ended is final, so
+// a failed read must not become "nothing was detected" or "never heard here before".
 const REPORT_PAGE_SIZE = 1000
 const REPORT_MAX_PAGES = 400 // 400k detections/window ceiling — beyond any real annual window
 
 async function detectionRows(nodeId, window) {
   const all = []
   for (let page = 0; page < REPORT_MAX_PAGES; page++) {
-    const batch = await pgFetch(
+    const batch = await pgFetchOrThrow(
       `detections?node_id=eq.${nodeId}` +
         `&detected_at=gte.${enc(window.start)}&detected_at=lt.${enc(window.end)}` +
         `&confidence=gte.${MIN_CONFIDENCE}&${RANGE_OK}` +
         `&select=species_name,confidence,detected_at&order=detected_at.asc` +
         `&limit=${REPORT_PAGE_SIZE}&offset=${page * REPORT_PAGE_SIZE}`,
-      true,
     )
     all.push(...batch)
     if (batch.length < REPORT_PAGE_SIZE) break
@@ -363,15 +364,23 @@ async function notablePulses(nodeId, window) {
   })
 }
 
+// Whether the species was ever recorded on the node before `before`.
+async function heardBefore(nodeId, speciesName, before) {
+  const rows = await pgFetchOrThrow(
+    `detections?node_id=eq.${nodeId}&species_name=eq.${enc(speciesName)}&detected_at=lt.${enc(before)}&${RANGE_OK}` +
+      `&select=id&limit=1`,
+  )
+  return rows.length > 0
+}
+
 // Distinct species ever recorded on the node before `before` (paginated, cap-safe). For annual
 // milestones ("Nth species recorded here").
 async function distinctSpeciesBefore(nodeId, before) {
   const set = new Set()
   for (let page = 0; page < REPORT_MAX_PAGES; page++) {
-    const batch = await pgFetch(
+    const batch = await pgFetchOrThrow(
       `detections?node_id=eq.${nodeId}&detected_at=lt.${enc(before)}&confidence=gte.${MIN_CONFIDENCE}&${RANGE_OK}` +
         `&select=species_name&order=detected_at.asc&limit=${REPORT_PAGE_SIZE}&offset=${page * REPORT_PAGE_SIZE}`,
-      true,
     )
     for (const r of batch) if (r.species_name) set.add(r.species_name)
     if (batch.length < REPORT_PAGE_SIZE) break
@@ -417,7 +426,7 @@ async function gatherCommon(nodeId, window) {
 
   const { bySpecies, hourCounts, total } = aggregate(rows)
   const species = [...bySpecies.values()].sort((a, b) => b.count - a.count)
-  const newFlags = await Promise.all(species.map((s) => hasPriorDetection(nodeId, s.species_name, window.start)))
+  const newFlags = await Promise.all(species.map((s) => heardBefore(nodeId, s.species_name, window.start)))
   const new_species = species.filter((_, i) => !newFlags[i]).map((s) => ({ species_name: s.species_name, first_seen: s.first_seen }))
   return { node, lat, lon, rows, bySpecies, species, hourCounts, total, pulses, new_species, human_activity }
 }

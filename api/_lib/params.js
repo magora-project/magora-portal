@@ -18,11 +18,12 @@ function isCalendarDate(value) {
 
 /**
  * A report's `date`: absent, a calendar date for any cadence, a season key ('2026-winter') for
- * seasonal, or a year ('2026') for annual.
+ * seasonal, or a year ('2026') for annual. Years before 1000 are refused: Date.UTC, which the windows are
+ * built with, reads the years 0 to 99 as 1900 to 1999.
  */
 export function isReportDate(cadence, value) {
   if (value === undefined) return true
-  if (typeof value !== 'string') return false
+  if (typeof value !== 'string' || !/^[1-9]/.test(value)) return false
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return isCalendarDate(value)
   if (cadence === 'seasonal') return /^\d{4}-(winter|spring|summer|autumn)$/.test(value)
   if (cadence === 'annual') return /^\d{4}$/.test(value)
