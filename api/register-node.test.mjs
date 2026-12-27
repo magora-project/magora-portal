@@ -77,6 +77,19 @@ test('a rejected token is 401', () =>
     assertRefused(await post({ headers: SIGNED_IN }), 401, 'Invalid or expired session', calls, [AUTH])
   }))
 
+test('an accepted token with no user id is 401', () =>
+  withFetch(() => reply(200, {}), async calls => {
+    assertRefused(await post({ headers: SIGNED_IN }), 401, 'Invalid or expired session', calls, [AUTH])
+  }))
+
+test('a failed session check is logged without the token', async t => {
+  const log = t.mock.method(console, 'error', () => {})
+  await withFetch(() => { throw new TypeError('bad header value: Bearer user-token') }, async () => {
+    assert.equal((await post({ headers: SIGNED_IN })).statusCode, 503)
+  })
+  assert.deepEqual(log.mock.calls.map(c => c.arguments), [['session check failed:', 'TypeError']])
+})
+
 test('an unreachable auth service is 503', () =>
   withFetch(() => { throw new TypeError('fetch failed') }, async calls => {
     assertRefused(await post({ headers: SIGNED_IN }), 503, 'Could not check your session, try again', calls, [AUTH])

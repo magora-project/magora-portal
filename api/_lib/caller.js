@@ -14,8 +14,10 @@ export async function verifyCaller(url, anonKey, req, signInMessage) {
     const user = await r.json()
     if (!user?.id) return { error: 'Invalid or expired session', status: 401 }
     return { userId: user.id }
-  } catch {
-    // No answer, or one that cannot be read: the token was neither accepted nor rejected.
+  } catch (e) {
+    // No answer, or one that cannot be read: the token was neither accepted nor rejected. Only the
+    // error's name is logged, because its message can quote the token.
+    console.error('session check failed:', e?.name)
     return { error: 'Could not check your session, try again', status: 503 }
   }
 }
