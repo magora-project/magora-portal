@@ -4,8 +4,8 @@
  *
  * Naming: colour roles are --c-<surface>-<role>, for example --c-forest-bg for the map and card palette
  * (`C` in MapPage.jsx and DetectionCard.jsx), --c-amber-* for AMBER in src/lib/listen.js, and
- * --c-paper-* for ShareSheet's PAPER, INK, FOREST and ACCENT. Fonts are --font-display, --font-label and
- * --font-body.
+ * --c-paper-* for ShareSheet's PAPER, INK, FOREST and ACCENT. Fonts are --font-display, --font-label,
+ * --font-body, and --font-voice and --font-mono (v4 Today).
  *
  * Tokens are per ROLE, not per value: two uses of one literal get two tokens when they play different
  * roles, so the v4 block (PR 2) can map them apart. In :root each value is the current literal, byte for
@@ -98,6 +98,15 @@
   --font-display: 'Big Shoulders Display', sans-serif;
   --font-label: 'Jost', sans-serif;
   --font-body: 'DM Sans', sans-serif;
+  --font-voice: 'DM Sans', sans-serif;
+  --font-mono: monospace;
+
+  /* v4 Today poster (spec 2026-12-07 §4.2). No current page uses them; :root reuses same-role current values. */
+  --c-poster-ground: #0d2818;
+  --c-poster-ray: #1f5230;
+  --c-poster-ink: #f0ede8;
+  --c-poster-edge: #000000;
+  --c-live-dot: #1D9E75;
 
   /* Forest: the site-wide dark palette (`C` in MapPage.jsx and DetectionCard.jsx, src/App.css, src/index.css). */
   --c-forest-bg: #0d2818;
@@ -204,6 +213,15 @@
   --font-display: 'Prodiga', serif;
   --font-label: 'Epilogue', sans-serif;
   --font-body: 'Epilogue', sans-serif;
+  --font-voice: 'Newsreader', serif;
+  --font-mono: 'DM Mono', monospace;
+
+  /* v4 Today poster: olive ground, sand rays, cream ink, black edge, vermilion live dot. */
+  --c-poster-ground: #494E3A;
+  --c-poster-ray: #D1D1A7;
+  --c-poster-ink: #F3EFE4;
+  --c-poster-edge: #000000;
+  --c-live-dot: #E0502A;
 
   --c-forest-bg: #F3EFE4;
   --c-forest-card: #FFFDF7;
