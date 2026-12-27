@@ -4,6 +4,9 @@
 - **Status:** draft. The design David approved in the 2026-12-21 session, written up for review.
 - **Amended** 2026-12-21 (§4.2, §4.3, §5): writing the plan found that `runner.test.mjs` reaches the
   Gemini adapter with its own `env`, so the Node seam falls back to `process.env`.
+- **Amended** 2026-12-26 (§3, §4.1-§4.3, §5, §6; issue #147, design David approved 2026-12-26): the
+  keychain read uses `-g`, whose output says how the value is encoded, instead of `-w`, which
+  hex-encodes a non-printable value with no marker; the check also refuses control characters.
 - **Lane:** Specced. Depth `subtle-correctness` (`scripts/review/**` is a control file).
 - **Source:** claude-config plan `docs/superpowers/plans/2026-09-28-gemini-per-project-keys.md`,
   step C5b, row "magora-portal CI and local `scripts/review/gemini_review.py`" (spec
@@ -55,15 +58,29 @@ Both callers implement the same resolution, B1's `load_key()`:
    claude-config); it replaces the binary run **and** the path whose existence picks the branch.
    Accepted residual (as in B1): a stray production export redirects the binary.
 2. **Keychain branch**, when that path exists (`os.lstat` / `lstatSync` succeeds, so a dangling
-   link also counts): run `[security, "find-generic-password", "-w", "-s", "gemini-magora"]`, stdin closed,
+   link also counts): run `[security, "find-generic-password", "-g", "-s", "gemini-magora"]`, stdin closed,
    stdout and stderr captured, timeout 10 s. The lookup matches the service only, across the
-   keychain search list (claude-config spec §3). It refuses, with no fallback to
-   `GEMINI_API_KEY`, when:
+   keychain search list (claude-config spec §3). *(Amendment 2026-12-26, #147: `-g`, not `-w`.)*
+   **Output.** `-g` prints the item's attributes on stdout, which is captured and discarded, never
+   decoded or printed. It prints the value on stderr as one line, `password: "<V>"`, when every
+   byte of the value is 0x20-0x7E and none is a backslash, with nothing inside the quotes escaped
+   (`a"b"c` prints as `password: "a"b"c"`); every other value prints as `password: 0x<HEX>`,
+   sometimes followed by two spaces and an escaped rendering, and an empty value as
+   `password: `. `-w` prints a quoted-form value as is and every other value as bare lowercase
+   hex, so a stored tab and newline and a stored `090a` both print `090a`; `-g` tells them apart.
+   (Measured 2026-12-26 with `/usr/bin/security` on macOS 27.0.1, in a throwaway keychain.)
+   **Parse.** Decode stderr as UTF-8, split it on `\n`, and take the one line that starts with
+   `password:`. That line must be exactly `password: "` + V + `"` with V non-empty; V is the
+   value, verbatim, not stripped. A `0x` line refuses as not printable ASCII; `password: ` refuses
+   as empty; any other line shape, or zero or two or more `password:` lines, refuses as
+   unexpected output. A hex-shaped printable key such as `090a` arrives quoted and is accepted.
+   It refuses, with no fallback to `GEMINI_API_KEY`, when:
    - the read times out;
    - the binary exists but cannot be launched;
    - `security` exits non-zero (a missing item exits 44);
-   - stdout is not UTF-8;
-   - the value is empty after stripping surrounding whitespace;
+   - stderr is not UTF-8;
+   - the `password:` line is missing, repeated, or not of the quoted form (the `0x` form, the
+     empty form, any other shape);
    - the value fails the check in item 4.
 3. **Environment branch**, when that path does not exist: the value is `GEMINI_API_KEY`, stripped.
    Unset or empty refuses. "Does not exist" means the `lstat` of the path failed with `ENOENT` or
@@ -71,8 +88,13 @@ Both callers implement the same resolution, B1's `load_key()`:
    (for example `EACCES` or `EIO`) leaves the path's existence unknown, so it refuses with exit 2
    and never reads `GEMINI_API_KEY` *(amendment 2026-12-22, PR #139 review)*.
 4. **Check** (`_check`, both branches): the value is refused if it contains any whitespace
-   character, or any character outside latin-1. The key goes into an HTTP header; a newline would
-   inject one.
+   character, any control character (a code point below U+0020, or U+007F; this includes NUL),
+   or any character outside latin-1. The key goes into an HTTP header; a newline would inject
+   one, and Node rejects a control character (`ERR_INVALID_CHAR`) and Python's `subprocess` a
+   NUL (`ValueError`) only after the run has started, as exit 1 *(control characters: amendment
+   2026-12-26, #147)*. Through the real CLI the keychain branch cannot yield a control character
+   (item 2's quoted form excludes them), so there the check guards against a fake or a changed
+   CLI; the environment branch can yield all but NUL.
 
 **Refusal.** The Python `main()` prints one line to stderr and returns 2, the script's documented
 usage code; nothing is sent. The Node `run()` returns `{ exitCode: 2, stderr: <reason> }` before
@@ -92,6 +114,9 @@ includes the value, nor anything `security` printed on stdout or stderr.
   to stderr and returns 2. The call stays where the old check is (before stdin is read).
 - The module docstring's "It needs only `python3`, `curl` and `GEMINI_API_KEY`" names the keychain
   item on a Mac.
+- *(Amendment 2026-12-26, #147.)* `load_key()` runs `-g` and passes the decoded stderr to a new
+  `_parse_g(text) -> str`, which applies §3 item 2's parse and raises `KeyUnavailable`; stdout
+  is not read. `_check()` adds the control-character refusal of §3 item 4.
 
 ### 4.2 `scripts/review/adapters/gemini.mjs`
 
@@ -105,6 +130,9 @@ includes the value, nor anything `security` printed on stdout or stderr.
   'ETIMEDOUT'`; any other `result.error` is a launch failure; a non-null `result.signal` with no
   error is a failure; then `result.status !== 0`. UTF-8 is decoded with
   `new TextDecoder('utf-8', { fatal: true })`.
+- *(Amendment 2026-12-26, #147.)* `loadKey` runs `-g`, decodes `result.stderr` (not `stdout`,
+  which it never reads), and passes it to a new `parseG(text)` returning `{ value }` or
+  `{ error }`, the same parse as `_parse_g`. `checkKey` adds the control-character refusal.
 - `run()` calls `loadKey({ env })` first; on `error` it returns `result({ exitCode: 2, stderr })`.
   `redact()` uses the loaded key.
 - The header comment says where the key comes from.
@@ -136,6 +164,22 @@ includes the value, nor anything `security` printed on stdout or stderr.
       and through `main()`) contain neither the value nor what the fake printed on stderr.
 - `main()` returns 2 on `KeyUnavailable` and sends nothing (the transport is patched to fail the
   test if called).
+- *(Amendment 2026-12-26, #147.)* The fake serves `find-generic-password -g -s gemini-magora`
+  instead, and takes the value as raw bytes. It renders them as §3 item 2 measured: the quoted
+  line on stderr when every byte is 0x20-0x7E and none is a backslash, otherwise
+  `password: 0x<UPPER HEX>`, and `password: ` for an empty value; it also prints attribute lines
+  on stdout. A `stderr=` override emits a given stderr verbatim. Case 1's argv is
+  `find-generic-password -g -s gemini-magora`; case 6 is non-UTF-8 stderr. New cases:
+  11. a stored tab and newline (`0x090A`) refuses as not printable ASCII; a printable `090a`
+      is returned; `a"b"c` is returned verbatim; a stored U+007F (`0x7F`) and a stored backslash
+      refuse; a stored `" abc"` (quoted) refuses in the check, unstripped;
+  12. `password: ` refuses as empty; stderr with no `password:` line, or with two, refuses as
+      unexpected output; so does `password: "abc` (no closing quote);
+  13. U+0001 and U+007F in `GEMINI_API_KEY` refuse with the length and not the value, through
+      `load_key()` and through `main()` (exit 2, transport never called);
+  14. an override emitting `password: "a<NUL>b"` refuses, and `main()` returns 2 without
+      running curl (issue #147 finding 2);
+  case 10 also covers the attribute lines the fake prints on stdout.
 
 **Shim**, new `scripts/review/gemini_review_py.test.mjs`: runs
 `python3 -I -m unittest discover -s scripts/review -p 'test_gemini_review.py'` from the repo root
@@ -155,6 +199,10 @@ error. So `npm test` and CI run the Python tests.
 - `run()`: a refusal returns exit 2 and never calls `fetchImpl`; the reason contains neither the
   value nor the fake's stderr.
 - Parity: `KEYCHAIN_SERVICE` and `SECURITY_SEAM_VAR` appear verbatim in `gemini_review.py`.
+- *(Amendment 2026-12-26, #147.)* The fake `spawnSyncImpl` renders `-g` output with the same
+  rule as the Python fake, and the argv test expects `-g`. Cases 11-14 are mirrored (case 14 as
+  a `loadKey` refusal, and `run()` exit 2 with `fetchImpl` never called), plus U+0001 and U+007F
+  through `run()`.
 
 **Node**, in `scripts/review/runner.test.mjs`: it reaches the Gemini adapter through the runner
 with `env: { GEMINI_API_KEY: 'KEY123' }` (the completeness and `--reviewer gemini` tests). It sets
@@ -182,6 +230,12 @@ copy). Each must turn at least one test red, in the language it applies to:
 | 9 | Python: `setUpModule` no longer sets the seam | isolation guard |
 | 10 | Node: `adapters.test.mjs` or `runner.test.mjs` no longer sets the seam | isolation test in that module |
 | 11 | Any `lstat` failure selects the environment branch (both languages) | `lstat`-error tests (9a, Node) *(amendment 2026-12-22)* |
+| 12 | Drop the control-character refusal (both languages) | U+0001 / U+007F and NUL tests (13, 14) *(amendment 2026-12-26)* |
+| 13 | Decode the `0x` form and accept it as the value | hex-refusal test (11) *(amendment 2026-12-26)* |
+| 14 | Take the first `password:` line instead of requiring exactly one | two-lines test (12) *(amendment 2026-12-26)* |
+| 15 | Read with `-w` again | argv test (1) *(amendment 2026-12-26)* |
+| 16 | Strip the quoted value | `" abc"` test (11) *(amendment 2026-12-26)* |
+| 17 | Read the value from stdout instead of stderr | keychain-value test (1) *(amendment 2026-12-26)* |
 
 **Seam isolation** has its own tests, so rows 9 and 10 can redden without the sabotage run
 touching the real keychain:
@@ -205,6 +259,11 @@ of the SHA-256 of the value with no trailing newline; expect fingerprint `221f4c
 memory `credential-homes-and-rotation-method`). Do the same for the Node `loadKey()`. Then make one
 tiny real review call through `gemini_review.py`; David confirms it in the Magora Project console.
 No key value is printed at any step.
+
+*(Amendment 2026-12-26, #147.)* Repeat the two fingerprint checks after the `-g` change; both must
+still give `221f4cb8`. Also record whether `-g` raised a keychain access prompt for the item
+; it is the same binary reading the same secret, so none is expected, but that is
+unverified until this run. If one appears, stop and decide with David before merging.
 
 ## 7. Afterwards
 

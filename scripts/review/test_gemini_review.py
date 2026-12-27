@@ -52,27 +52,58 @@ def tearDownModule() -> None:
         os.environ[SEAM] = prior
 
 
+# stderr that is not exactly one well-formed `password: "<V>"` line. The Node
+# tests carry the same twelve values.
+UNEXPECTED = [
+    b"", b"SENT\n", b'password: "SENT\n', b'password: "\n', b'password: ""\n',
+    b"password:\n", b"password: SENT\n", b'password: "SENT"\r\n', b' password: "SENT"\n',
+    b'\xef\xbb\xbfpassword: "SENT"\n', b'password: "SENT"\npassword: "SENT"\n',
+    b'password: "SENT"\npassword: 0x090A\n',
+]
+
+
+def _render_g(value: bytes) -> bytes:
+    """The `password:` line `security ... -g` prints for a stored value (spec §3
+    item 2, measured on macOS 27.0.1)."""
+    if not value:
+        return b"password: \n"
+    if all(0x20 <= b <= 0x7E and b != 0x5C for b in value):
+        return _quoted(value)
+    return b"password: 0x" + value.hex().upper().encode() + b"\n"
+
+
+def _quoted(value: bytes) -> bytes:
+    """The quoted form whatever the bytes, including ones the CLI would encode."""
+    return b'password: "' + value + b'"\n'
+
+
 def _fake_security(test: unittest.TestCase, value: bytes | None = None,
-                   script: str | None = None, mode: int = 0o700) -> str:
+                   script: str | None = None, mode: int = 0o700,
+                   stderr: bytes | None = None) -> str:
     """Write a fake `security`, point the seam at it for this test, return its dir.
 
-    With `value` it serves `find-generic-password -w -s gemini-magora` (value
-    plus newline), exits 44 for anything else, and writes SECRET-STDERR to its
-    stderr. It records argv in <dir>/argv. With `script`, that sh body is used.
+    With `value` or `stderr` it serves `find-generic-password -g -s gemini-magora`
+    and exits 44 for anything else. It prints attribute lines (SECRET-ATTR) on
+    stdout; on stderr it prints `stderr` verbatim if given, else SECRET-STDERR
+    and then the value as `-g` renders it. It records argv in <dir>/argv. With
+    `script`, that sh body is used.
     """
     d = tempfile.mkdtemp(prefix="magora-security.")
     test.addCleanup(shutil.rmtree, d, True)
     if script is None:
-        store = os.path.join(d, "value")
-        if value is not None:
+        store = os.path.join(d, "stderr")
+        if stderr is None and value is not None:
+            stderr = b"SECRET-STDERR\n" + _render_g(value)
+        if stderr is not None:
             with open(store, "wb") as fh:
-                fh.write(value)
+                fh.write(stderr)
         script = ('printf "%s\\n" "$@" > "' + d + '/argv"\n'
-                  'echo SECRET-STDERR >&2\n'
-                  '[ "$#" -eq 4 ] && [ "$1" = "find-generic-password" ] && [ "$2" = "-w" ] '
-                  '&& [ "$3" = "-s" ] && [ "$4" = "gemini-magora" ] && [ -f "' + store + '" ] || exit 44\n'
-                  'cat "' + store + '"\n'
-                  'printf "\\n"\n')
+                  '[ "$#" -eq 4 ] && [ "$1" = "find-generic-password" ] && [ "$2" = "-g" ] '
+                  '&& [ "$3" = "-s" ] && [ "$4" = "gemini-magora" ] && [ -f "' + store + '" ] '
+                  '|| { echo SECRET-STDERR >&2; exit 44; }\n'
+                  'echo \'keychain: "SECRET-ATTR"\'\n'
+                  'echo \'    "svce"<blob>="gemini-magora"\'\n'
+                  'cat "' + store + '" >&2\n')
     path = os.path.join(d, "security")
     with open(path, "w") as fh:
         fh.write("#!/bin/sh\n" + script)
@@ -115,7 +146,7 @@ class TestKeyResolution(unittest.TestCase):
         self.assertEqual(self._quiet_load(), "k-abc")
         with open(os.path.join(d, "argv")) as fh:
             self.assertEqual(fh.read().split(),
-                             ["find-generic-password", "-w", "-s", "gemini-magora"])
+                             ["find-generic-password", "-g", "-s", "gemini-magora"])
 
     def test_the_command_run_is_an_absolute_path(self) -> None:
         d = _fake_security(self, b"k-abc")
@@ -150,34 +181,76 @@ class TestKeyResolution(unittest.TestCase):
         self.assertNotIn("env-key", str(cm.exception))
 
     def test_empty_value_refuses(self) -> None:
-        _fake_security(self, b"")
-        with self.assertRaises(gr.KeyUnavailable):
-            self._quiet_load()
+        self._refuses_with("item is empty", value=b"")
 
     def test_timeout_refuses(self) -> None:
         # Sleep, THEN print a valid key: only the timeout can refuse this.
-        _fake_security(self, script="sleep 5\nprintf 'valid-key\\n'\n")
+        _fake_security(self, script="sleep 5\necho 'password: \"valid-key\"' >&2\n")
         with unittest.mock.patch.object(gr, "SECURITY_TIMEOUT", 1):
             with self.assertRaises(gr.KeyUnavailable) as cm:
                 self._quiet_load()
         self.assertIn("timed out", str(cm.exception))
 
-    def test_non_utf8_refuses(self) -> None:
-        _fake_security(self, b"\xff\xfe")
-        with self.assertRaises(gr.KeyUnavailable):
+    def _refuses_with(self, cause: str, **fake) -> str:
+        """The keychain branch refuses with this cause, no env fallback, no leak."""
+        _fake_security(self, **fake)
+        os.environ["GEMINI_API_KEY"] = "env-key"
+        with self.assertRaises(gr.KeyUnavailable) as cm:
             self._quiet_load()
+        message = str(cm.exception)
+        self.assertIn(cause, message)
+        for secret in ("env-key", "SENT", "SECRET"):
+            self.assertNotIn(secret, message)
+        return message
 
-    def _both_branches(self, value: str) -> None:
+    def test_non_utf8_refuses(self) -> None:
+        self._refuses_with("not UTF-8", stderr=_quoted(b"\xff\xfe"))
+
+    def test_hex_form_refuses(self) -> None:
+        for value in (b"\t\n", b"SENT\x7f", b"SENT\\x", "SENT\u4e2d".encode()):
+            with self.subTest(value=value):
+                message = self._refuses_with("not printable ASCII", value=value)
+                self.assertNotIn(value.hex().upper(), message)
+        # The CLI sometimes appends an escaped rendering, so the line ends in a quote.
+        self._refuses_with("not printable ASCII",
+                           stderr=b'password: 0x090A  "\\011\\012"\n')
+
+    def test_quoted_form_is_returned_verbatim(self) -> None:
+        for value in ("090a", "0x41", 'a"b"c', '"'):
+            with self.subTest(value=value):
+                _fake_security(self, value.encode())
+                self.assertEqual(self._quiet_load(), value)
+
+    def test_edge_space_is_not_stripped(self) -> None:
+        for value in (b" abc", b"abc "):
+            with self.subTest(value=value):
+                self._refuses_with("length=4)", value=value)
+
+    def test_unexpected_output_refuses(self) -> None:
+        self.assertEqual(len(UNEXPECTED), 12)
+        for stderr in UNEXPECTED:
+            with self.subTest(stderr=stderr):
+                self._refuses_with("unexpected output", stderr=stderr)
+
+    def test_control_characters_refuse_in_both_branches(self) -> None:
+        for value in ("SENT\x01SENT", "SENT\x7fSENT"):
+            self._both_branches(value, "control character (length=9)")
+        # An environment variable cannot hold NUL, so this is keychain only.
+        self._refuses_with("control character (length=9)",
+                           stderr=_quoted(b"SENT\x00SENT"))
+
+    def _both_branches(self, value: str, cause: str = "length=") -> None:
         for source in ("keychain", "env"):
             with self.subTest(source=source):
                 if source == "keychain":
-                    _fake_security(self, value.encode("utf-8"))
+                    # Quoted whatever the bytes, so the value reaches _check.
+                    _fake_security(self, stderr=_quoted(value.encode("utf-8")))
                 else:
                     os.environ[SEAM] = SEAM_MISSING
                     os.environ["GEMINI_API_KEY"] = value
                 with self.assertRaises(gr.KeyUnavailable) as cm:
                     self._quiet_load()
-                self.assertIn("length=", str(cm.exception))
+                self.assertIn(cause, str(cm.exception))
                 self.assertNotIn(value, str(cm.exception))
                 self.assertNotIn("SENT", str(cm.exception))
 
@@ -255,10 +328,14 @@ class TestKeyResolution(unittest.TestCase):
             ("success", dict(value=secret.encode()), None),
             ("missing", dict(value=None), gr.KeyUnavailable),
             ("empty", dict(value=b""), gr.KeyUnavailable),
-            ("non-utf8", dict(value=b"\xff\xfe"), gr.KeyUnavailable),
+            ("non-utf8", dict(stderr=_quoted(b"\xff\xfe")), gr.KeyUnavailable),
+            ("hex", dict(value=secret.encode() + b"\t"), gr.KeyUnavailable),
+            ("unexpected", dict(stderr=b'password: "' + secret.encode() + b"\n"),
+             gr.KeyUnavailable),
+            ("control", dict(stderr=_quoted(secret.encode() + b"\x01")), gr.KeyUnavailable),
             ("whitespace", dict(value=(secret + " x").encode()), gr.KeyUnavailable),
             ("unlaunchable", dict(value=secret.encode(), mode=0o600), gr.KeyUnavailable),
-            ("failing", dict(script="echo " + secret + "; echo SECRET-STDERR >&2; exit 1\n"),
+            ("failing", dict(script="echo 'password: \"" + secret + "\"' >&2; exit 1\n"),
              gr.KeyUnavailable),
         ]
         for label, kwargs, exc_type in cases:
@@ -303,7 +380,7 @@ class TestMain(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertEqual(calls, [])
         for stream in (out.getvalue(), err.getvalue()):
-            for secret in (self.ENV_KEY, self.VALUE, "SECRET-STDERR"):
+            for secret in (self.ENV_KEY, self.VALUE, "SECRET-STDERR", "SECRET-ATTR"):
                 self.assertNotIn(secret, stream)
         self.assertEqual(out.getvalue(), "")
         self.assertIn("No Gemini key", err.getvalue())
@@ -319,7 +396,7 @@ class TestMain(unittest.TestCase):
             return lambda scope: _fake_security(Scope(scope), **kw)
 
         def timeout(scope):
-            _fake_security(Scope(scope), script="sleep 5\nprintf 'VALUE-SENTINEL\\n'\n")
+            _fake_security(Scope(scope), script="sleep 5\necho 'password: \"VALUE-SENTINEL\"' >&2\n")
             scope.enter_context(unittest.mock.patch.object(gr, "SECURITY_TIMEOUT", 1))
 
         def env_unset(scope):
@@ -327,13 +404,22 @@ class TestMain(unittest.TestCase):
             os.environ.pop("GEMINI_API_KEY", None)
             assert os.environ[SEAM] == SEAM_MISSING
 
+        def env_key(value):
+            return lambda scope: os.environ.__setitem__("GEMINI_API_KEY", value)
+
         cases = {
             "missing item": fake(value=None),
             "empty": fake(value=b""),
             "timeout": timeout,
-            "non-utf8": fake(value=b"\xff\xfe"),
+            "non-utf8": fake(stderr=_quoted(b"\xff\xfe")),
             "whitespace": fake(value=v + b" x"),
-            "non-latin-1": fake(value=v + "\u4e2d".encode()),
+            "non-latin-1, hex form": fake(value=v + "\u4e2d".encode()),
+            "non-latin-1, quoted": fake(stderr=_quoted(v + "\u4e2d".encode())),
+            "hex form": fake(value=v + b"\t"),
+            "unexpected output": fake(stderr=b'password: "' + v + b"\n"),
+            "NUL": fake(stderr=_quoted(v + b"\x00b")),
+            "env U+0001": env_key(self.VALUE + "\x01"),
+            "env U+007F": env_key(self.VALUE + "\x7f"),
             "unlaunchable": fake(value=v, mode=0o600),
             "env branch unset": env_unset,
         }
