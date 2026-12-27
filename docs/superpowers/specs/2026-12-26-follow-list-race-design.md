@@ -82,9 +82,10 @@ Signing out needs no clearing: with no viewer, `ownedValue` returns the fallback
   unless both exist. The effect stays on `[profile, user]` and uses `startOwnedLoad`; `following` is
   derived with `ownedValue(state, owner, false)`.
 - `toggleFollow` captures the owner when clicked. After its write succeeds, it sets `following` only if
-  that owner equals the current one when it finishes, read from a ref that an effect keeps up to date. It
-  compares owners, not whether a change happened in between (R-6). The writes
-  it sends and its busy flag do not change.
+  that owner equals the current one when it finishes. The current owner is the last committed one, held in
+  a ref set by `useLayoutEffect`, which runs inside the commit, so no response can be handled between a
+  committed change and the ref's update. The check compares owners, not whether a change happened in
+  between (R-6). The writes it sends and its busy flag do not change.
 
 ## 5. Testing
 
