@@ -38,16 +38,24 @@ if (process.platform === 'win32') { console.log('  SKIP script cases: the step r
 // The stub logs each argv, keeps markers as files under $STUB_DIR/complete, and fails where told to.
 const STUB = `#!${process.execPath}
 const fs = require('node:fs'), path = require('node:path')
-const { STUB_DIR, STUB_COPY, STUB_RCAT, STUB_CAT } = process.env
+const { STUB_DIR, STUB_COPY, STUB_CHECK, STUB_MD5, STUB_RCAT, STUB_CAT } = process.env
 const argv = process.argv.slice(2), [cmd] = argv, target = argv.find((a) => /^(r2|supabase):/.test(a)) ?? ''
 fs.appendFileSync(path.join(STUB_DIR, 'log'), argv.join(' ') + '\\n')
 const markers = path.join(STUB_DIR, 'complete'), file = path.join(markers, path.basename(target))
 if (cmd === 'lsf' && target === 'supabase:') console.log('b1/\\nb2/')
 else if (cmd === 'lsf' && target.endsWith('/complete/')) for (const f of fs.readdirSync(markers)) console.log(f)
 else if (cmd === 'lsf' && target.endsWith('/nightly/')) { /* no earlier prefix */ }
-else if (cmd === 'md5sum') console.log('0123456789abcdef0123456789abcdef  a.txt')
+else if (cmd === 'md5sum') {
+  const side = target.startsWith('r2:') ? 'backup' : 'source'
+  const sum = STUB_MD5 === 'no-' + side ? ' '.repeat(32) : STUB_MD5 === 'differs' && side === 'backup' ? 'f'.repeat(32) : '0123456789abcdef0123456789abcdef'
+  console.log(sum + '  a.txt')
+}
 else if (cmd === 'copy') process.exit(STUB_COPY && target === 'supabase:' + STUB_COPY ? 1 : 0)
-else if (cmd === 'check') console.error('NOTICE: 0 differences found')
+else if (cmd === 'check') {
+  if (STUB_CHECK !== 'no-summary') console.error('NOTICE: ' + (STUB_CHECK === 'fail' ? 1 : 0) + ' differences found')
+  if (STUB_CHECK === 'size-only') console.error('NOTICE: 1 hashes could not be checked')
+  process.exit(STUB_CHECK === 'fail' ? 1 : 0)
+}
 else if (cmd === 'rcat') { fs.writeFileSync(file, fs.readFileSync(0)); process.exit(STUB_RCAT === 'fail' ? 1 : 0) }
 else if (cmd === 'cat') {
   // The right content with a failing exit, so only the exit status can fail the run.
@@ -112,6 +120,20 @@ r = run({ stub: { STUB_COPY: 'b1' } })
 ok('7: a failed first bucket fails the run, and the next bucket is still copied',
   failed(r) && calls(r, 'copy').some((l) => l.includes('supabase:b2')))
 ok('7: ... and writes no marker', calls(r, 'rcat').length === 0 && r.marker === null)
+
+// With no_head set, these per-bucket checks are what verifies a copy, so each must refuse a bad one.
+for (const [name, stub, says] of [
+  ['a failing check', { STUB_CHECK: 'fail' }, 'b1: check failed'],
+  ['a check that compared by size only', { STUB_CHECK: 'size-only' }, 'b1: check compared some objects by size only'],
+  ['a check with no summary line', { STUB_CHECK: 'no-summary' }, "b1: check output has no 'differences found' summary"],
+  ['a source object without an MD5', { STUB_MD5: 'no-source' }, 'b1: 1 object(s) without an MD5; not copied'],
+  ['a backup object without an MD5', { STUB_MD5: 'no-backup' }, '0 source and 1 backup object(s) without an MD5'],
+  ['a backup object with a different MD5', { STUB_MD5: 'differs' }, '1 with different MD5s'],
+]) {
+  r = run({ stub })
+  ok(`11: ${name} fails the run and says why`, failed(r) && r.out.includes('::error::') && r.out.includes(says))
+  ok(`11: ... and writes no marker (${name})`, calls(r, 'rcat').length === 0 && r.marker === null)
+}
 
 r = run({ markerToday: true })
 ok('8: an existing marker for today exits 0 with the warning', r.code === 0 && r.out.includes('::warning::'))
