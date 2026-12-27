@@ -519,6 +519,21 @@ test('no species, nearby found', () =>
     assert.match(promptOf(calls), /Gambel Oak/)
   }, { auth: VALID, inat: ONE_PLANT }))
 
+test('no species and nothing found nearby is 400, and nothing is generated or saved', async () => {
+  const quiet = { ...ROBIN_ROW, species: [] }
+  for (const [routes, body, req] of [
+    [[], { ...PREVIEW, species: [] }, SIGNED_IN],
+    [[['public_mobile_detections?', [quiet]]], { kind: 'mobile_detection', id: ID }, {}],
+  ]) {
+    await withFetch(routes, async (seen, calls) => {
+      const out = await post(body, req)
+      assert.deepEqual(out, { status: 400, body: { error: 'species or nearby required' } })
+      assert.equal(claudeCalls(calls).length, 0)
+      assert.equal(rpcCalls(calls).length, 0)
+    }, { auth: VALID, inat: { status: 200, body: { total_results: 0, results: [] } } })
+  }
+})
+
 test('a signed-in body with no timestamp is 400', () =>
   withFetch([], async (seen, calls) => {
     const { detected_at, ...body } = PREVIEW // eslint-disable-line no-unused-vars

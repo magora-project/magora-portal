@@ -443,7 +443,8 @@ async function buildListenPrompt(input) {
   let nearby = null
   if (input.lat != null && input.lon != null) {
     const counts = await fetchSpeciesCounts(input.lat, input.lon)
-    nearby = counts.ok ? nearbyPromptBlock(counts.data) : null
+    // An empty result is nothing to write about, the same as a failed lookup.
+    nearby = counts.ok && counts.data.taxa.length ? nearbyPromptBlock(counts.data) : null
   }
   return buildMobileInsightPrompt({ ...input, nearby })
 }

@@ -78,7 +78,8 @@ test('postInsight sends the access token it is given, and no header without one'
 })
 
 test('the insight requests that can need sign-in pass the session token', () => {
-  const read = path => fs.readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')
+  // A Windows checkout has CRLF line endings.
+  const read = path => fs.readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8').replace(/\r\n/g, '\n')
   const withToken = /\{[^{}]*accessToken: await accessToken\(supabase\)[^{}]*\}\)/.source
 
   const hooks = read('./useEcosystemInsight.js')
