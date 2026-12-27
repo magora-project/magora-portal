@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "type": "spec",
+  "slot": "spec",
+  "input": {
+    "kind": "blob",
+    "identity": "8000e61d547f6e12973d71c8f2f1bbc179ba91f3",
+    "path": "docs/superpowers/specs/2026-12-26-follow-list-race-design.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [],
+  "supersedes": "spec--3fb5950f772c--1",
+  "createdAt": "2026-12-27T18:57:00.632Z"
+}
