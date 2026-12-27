@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "type": "spec",
+  "slot": "spec",
+  "input": {
+    "kind": "blob",
+    "identity": "e858569328769b1e4dbb60f64868a8735c50192b",
+    "path": "docs/superpowers/specs/2026-12-27-listener-read-race-design.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [
+    {
+      "id": "spec--5b660d6e2b43--1#F1",
+      "severity": "P2",
+      "summary": "The prompt condition treats a null listener during loading or after a failed read as having no handle, so requesting the prompt then shows it even to an existing handle owner, violating R-7; the design needs to distinguish an unresolved or failed profile read from a confirmed handle-less profile.",
+      "file": "docs/superpowers/specs/2026-12-27-listener-read-race-design.md",
+      "line": 87,
+      "disposition": {
+        "kind": "fixed",
+        "by": "spec--e85856932876--1"
+      }
+    }
+  ],
+  "supersedes": "spec--5b660d6e2b43--1",
+  "createdAt": "2026-12-27T19:53:31.996Z"
+}
