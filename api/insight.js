@@ -460,7 +460,8 @@ export async function insightFromCaller(body, req) {
   const clean = sanitizeListenRow(body, 'detected_at')
   if (!clean.ok) return { status: 400, body: { error: clean.reason } }
   // The sanitiser drops notes, so a public row never carries them; only the caller's are added back.
-  const notes = typeof body.observer_notes === 'string' ? body.observer_notes.slice(0, NOTES_MAX) : null
+  // toWellFormed: the cut can split an emoji, and half of one is not valid text to send.
+  const notes = typeof body.observer_notes === 'string' ? body.observer_notes.slice(0, NOTES_MAX).toWellFormed() : null
   const built = await buildListenPrompt({ ...clean.input, observer_notes: notes })
   if (built.error) return { status: 400, body: { error: built.error } }
 

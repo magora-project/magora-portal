@@ -490,6 +490,13 @@ test('the signed-in prompt is bounded', async () => {
     assert.doesNotMatch(promptOf(calls), /own notes|\[object/)
   }, { auth: VALID })
 
+  // The cut falls inside the emoji.
+  await withFetch([], async (seen, calls) => {
+    const out = await post({ ...PREVIEW, observer_notes: 'n'.repeat(999) + '\u{1F426}' }, SIGNED_IN)
+    assert.equal(out.status, 200, JSON.stringify(out))
+    assert.ok(promptOf(calls).isWellFormed(), 'no half emoji is sent')
+  }, { auth: VALID })
+
   // With no coordinates there is nothing to fetch, and the caller's nearby does not stand in.
   await withFetch([], async (seen, calls) => {
     const out = await post({ mobile: true, detected_at: PREVIEW.detected_at, species: [], nearby }, SIGNED_IN)
@@ -497,6 +504,13 @@ test('the signed-in prompt is bounded', async () => {
     assert.equal(claudeCalls(calls).length, 0)
   }, { auth: VALID })
 })
+
+test('notes on a public row stay out of the prompt', () =>
+  withFetch([['public_mobile_detections?', [{ ...ROBIN_ROW, observer_notes: 'ROW NOTES' }]]], async (seen, calls) => {
+    const out = await post({ kind: 'mobile_detection', id: ID, observer_notes: 'BODY NOTES' })
+    assert.equal(out.status, 200, JSON.stringify(out))
+    assert.doesNotMatch(promptOf(calls), /NOTES|own notes/)
+  }))
 
 test('no species, nearby found', () =>
   withFetch([], async (seen, calls) => {
