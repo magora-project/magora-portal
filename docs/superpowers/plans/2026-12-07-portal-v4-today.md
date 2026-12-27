@@ -4,7 +4,7 @@
 
 **Goal:** Give the v4 brand its Home at `/` (the mockup's door page plus the full live feed), with the current `/` unchanged.
 
-**Architecture:** PR 1 moves `MapPage`'s data loading, feed derivation and insight request into plain, tested modules and one hook, with no visual change. PR 2 adds the v4 fonts and tokens, the poster and card components, the Today selectors and `TodayV4`, routed through the existing `BrandPage`.
+**Architecture:** PR 1 moves `MapPage`'s data loading, feed derivation and insight request into plain, tested modules and one hook, with no visual change. PR 2 adds the v4 fonts and tokens, the poster and card components, the Today selectors and `TodayV4`, routed through the existing `BrandPage`. PR 3 (amended 2026-12-26) fixes the two Lighthouse audits the §4.6 audit failed on `main` 7fe6e6c.
 
 **Tech Stack:** React 19 + Vite, react-router, supabase-js, `node:test` (no React renderer), the foundation's Playwright screenshot harness (`scripts/visual/compare.mjs`).
 
@@ -254,3 +254,32 @@
 - [ ] **Step 4: Manual audit:** `node scripts/visual/compare.mjs serve --dist .visual/t9/dist --brand v4`; in Chrome, run Lighthouse's accessibility audit on `/` (no failing audit), then a keyboard pass that reaches every door, voice card, tab and insight button in order; click one insight button on a card without a stored insight and confirm `/api/insight` is answered by the harness's fixture (`fixtures/api.mjs`), never production, and that the click sends no `rpc/` request. Record the results in the PR.
 - [ ] **Step 5: Commit** (`feat(v4): Today page at / under ?brand=v4`).
 - [ ] **Step 6: PR 2 comparison on the committed head**, as Task 4 Step 5 with `.visual/pr2`. Expected: 32 `ok`, exit 0. Record it in the conformance record.
+
+## PR 3: accessibility fixes
+
+Added 2026-12-26 (spec §4.6 and §7, amended). Starts from `main` 7fe6e6c, where PRs 1 and 2 have merged.
+
+### Task 10: lockup name and Listen-card link size
+
+**Files:**
+- modify: `src/components/v4/Lockup.jsx`
+- modify: `src/components/v4/v4.css`
+- existing: `src/components/v4/NavbarV4.jsx` (its `aria-label="Magora Project home"` stays)
+- existing: `src/components/v4/FeedCardV4.jsx` (`ListenRow` markup stays)
+- command: `npm test`
+- command: `npm run lint:ratchet`
+- command: `npm run build`
+
+**Interfaces:**
+- Consumes: nothing new. The Task 9 Step 4 audit, with the page clock at `NOW` from `scripts/visual/fixtures/supabase.mjs` and `timezoneId: 'UTC'` (spec §4.6).
+- Produces: no new names. `Lockup`'s text content is `Magora Project` (a space before the `<small>`); `.v4-fc-listen .v4-fc-link` is at least 24 px tall.
+
+- [ ] **Step 1: Recapture the base** per Global Constraints (32 `ok` between `shots-a` and `shots-b`). Also capture the v4 base: `capture --dist .visual/base/dist --out .visual/base/shots-v4 --brand v4`. Expected: exit 0.
+- [ ] **Step 2: Failing audit on the base.** Run the §4.6 audit on `.visual/base/dist`. Expected: Lighthouse accessibility fails exactly `label-content-name-mismatch` (1 node, `.v4-nav-lockup`) and `target-size` (only `.v4-fc-link` anchors inside the two `.v4-fc-listen` cards), at desktop and mobile.
+- [ ] **Step 3: Implement.**
+  - `Lockup.jsx`: a `{' '}` between `Magora` and the `<small>`. No style change; the lockup stays 130 × 36 px in the nav.
+  - `v4.css`: `.v4-fc-listen .v4-fc-link { display: inline-block; min-height: 24px; line-height: 24px; }` and `.v4-fc-listen .v4-fc-species { gap: 0; }`. No hex literal; node cards' rules unchanged.
+- [ ] **Step 4: Run** `npm test`, `npm run lint:ratchet`, `npm run build`. Expected: all exit 0. `current-brand check t10`. Expected: 32 `ok`.
+- [ ] **Step 5: v4 comparison:** with the `.visual/t10/dist` that Step 4's check built, `capture --dist .visual/t10/dist --out .visual/t10/shots-v4 --brand v4`, then `diff .visual/base/shots-v4 .visual/t10/shots-v4`. Expected: only `map-375.png` and `map-1280.png` differ (the Listen cards are taller; at 1280 px each grows 27 px on the fixtures). Any other differing shot, including one where only the nav lockup moved, is a finding: stop and report it.
+- [ ] **Step 6: Audit on the head:** the §4.6 audit on `.visual/t10/dist`. Expected: Lighthouse accessibility has no failing audit at desktop and mobile; the keyboard pass reaches every door (5), voice card (2), tab (2, signed in with one follow) and insight button (5) in order; one insight click on a card with no stored insight sends only `POST /api/insight`, answered by `fixtures/api.mjs`, and no `rpc/` request; no blocked or unanswered fixture request. Record the results, the instrument (headless or `serve`), and the v4 diff from Step 5 in the PR.
+- [ ] **Step 7: Commit** (`fix(v4): lockup name matches its text; Listen-card links 24 px`).
