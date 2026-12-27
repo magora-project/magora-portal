@@ -98,6 +98,11 @@
 - command: `npm test`
 - command: `npm run lint:ratchet`
 - command: `npm run build`
+- command: `node scripts/visual/compare.mjs build --here --out .visual/follow`
+- command: `node scripts/visual/compare.mjs capture --dist .visual/follow/dist --out .visual/follow/shots --brand current`
+- command: `node scripts/visual/compare.mjs diff .visual/base/shots-a .visual/follow/shots`
+
+The three `compare.mjs` commands run in this order and need the base from Step 1 in the same worktree.
 
 **Interfaces:**
 - Consumes: `startOwnedLoad`, `ownedValue`, `loadIsFollowing` (Task 1).
