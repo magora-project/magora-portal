@@ -88,7 +88,7 @@ The three `compare.mjs` commands run in this order and need the base from Step 1
 - [ ] **Step 1: Recapture the screenshot base.** `git fetch origin`; `node scripts/visual/compare.mjs build --rev "$(git merge-base HEAD origin/main)" --out .visual/base`; `capture --dist .visual/base/dist --out .visual/base/shots-a --brand current`, and again to `shots-b`; `diff` the two. Expected: 32 `ok`, exit 0. `.visual/` is not committed.
 - [ ] **Step 2: Implement** spec §4.2 in `auth.jsx`:
   - `const [listenerState, setListenerState] = useState(null)` replaces the `listener` state, and `const [listenerLoader] = useState(() => createListenerLoader(getListenerByUser, setListenerState))` replaces the `refreshListener` function;
-  - the `getSession()` handler and the `onAuthStateChange` callback each call `listenerLoader.setUser(authUser?.id ?? null)` right after `setUser(authUser)`; the callback still closes the handle prompt when there is no user; `setLoading(false)` stays where it is;
+  - the `getSession()` handler and the `onAuthStateChange` callback each call `listenerLoader.setUser(authUser?.id ?? null)` right after `setUser(authUser)`; when there is no user, the callback also calls `setListenerState(null)` and still closes the handle prompt; `setLoading(false)` stays where it is;
   - the effect's cleanup unsubscribes and calls `listenerLoader.setUser(null)`; its dependencies are `[listenerLoader]`;
   - in render, `const userId = user?.id ?? null` and `const listener = ownedValue(listenerState, userId, null)`;
   - in the context value, `refreshListener: listenerLoader.refresh` and `promptHandleClaim: () => setHandlePromptFor(userId)`;

@@ -36,6 +36,8 @@ export function AuthProvider({ children }) {
       setUser(authUser)
       listenerLoader.setUser(authUser?.id ?? null)
       if (!authUser) {
+        // So the same user signing in again starts from a new read, not the old profile.
+        setListenerState(null)
         setHandlePromptFor(null)
       }
     })

@@ -81,8 +81,9 @@ whose read is cancelled, so a form that awaits it cannot stay busy.
   lazy `useState` initializer, from `getListenerByUser` and the state setter.
 - `getSession()` and `onAuthStateChange` call `loader.setUser(authUser?.id ?? null)` where they call
   `refreshListener` or `setListener(null)` today. The effect's cleanup also calls `loader.setUser(null)`.
-- `listener` is derived in render: `ownedValue(state, user?.id ?? null, null)`. Signing out needs no
-  clearing.
+- `listener` is derived in render: `ownedValue(state, user?.id ?? null, null)`.
+- When an auth event has no user, the callback also sets the listener state to null, as today. Otherwise
+  the same user signing in again would see, and could edit and save, the profile from before the sign-out.
 - The context's `refreshListener` is `loader.refresh`.
 - `handlePromptOpen` becomes `handlePromptFor`, a user id or null. `promptHandleClaim` sets it to the
   `user?.id ?? null` of the render it came from, so a call that finishes after a switch does not prompt the
