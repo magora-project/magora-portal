@@ -93,6 +93,9 @@ whose read is cancelled, so a form that awaits it cannot stay busy.
   shows while the first read is pending. Sign-out sets `handlePromptFor` to null, as it sets
   `handlePromptOpen` to false today. Dismissal does too, but only while it still holds the user the prompt
   was shown to: a claim that finishes after a switch also dismisses.
+- Those three prompt rules (request, dismiss, show) are pure functions in `src/lib/handlePrompt.js`, a
+  module with no React, so `node:test` can run them: `requestPrompt(promptFor, userId, currentUserId)`,
+  `dismissPrompt(promptFor, userId)` and `showsPrompt(promptFor, userId, listenerState)`.
 
 ### 4.3 Navbars
 
@@ -120,6 +123,10 @@ The repo has no React renderer and this adds none (`package.json` is a control f
 - `refresh()` with no user reads nothing and resolves;
 - a read that rejects or throws applies a null value and `refresh()` resolves; after a cancel it applies
   nothing.
+
+It also covers `handlePrompt.js`: a request from the current user, and a late one from an earlier user; a
+dismissal by the user the prompt was shown to, and by an earlier one; and when the prompt shows, including
+not before this user's own profile has been read, and not to a user with a handle.
 
 The wiring in `auth.jsx` and the navbars is not covered by these tests. Review reads it, and the visual
 comparison on the PR head (current brand) must be 32/32 `ok`.

@@ -5,6 +5,7 @@ import HandlePrompt from '../components/HandlePrompt'
 import { getListenerByUser } from './listener'
 import { createListenerLoader } from './listenerLoad'
 import { ownedValue } from './followState'
+import { requestPrompt, dismissPrompt, showsPrompt } from './handlePrompt'
 
 const AuthContext = createContext({
   user: null,
@@ -66,17 +67,13 @@ export function AuthProvider({ children }) {
     // handle-less Listener to claim one for their journal — no-op if they already
     // have one, so callers don't have to check. Also a no-op once another user is current.
     promptHandleClaim: () => {
-      if (userIdRef.current === userId) setHandlePromptFor(userId)
+      const currentUserId = userIdRef.current
+      setHandlePromptFor(promptFor => requestPrompt(promptFor, userId, currentUserId))
     },
   }
 
-  // A null listener alone can mean the profile is still loading, so also require that a read for
-  // this user has been applied.
-  const showHandlePrompt = userId !== null && handlePromptFor === userId
-    && listenerState?.owner === userId && !listener?.handle
-
-  // Clears only this user's prompt: a claim can finish, and dismiss, after an account change.
-  const dismissHandlePrompt = () => setHandlePromptFor(current => (current === userId ? null : current))
+  const showHandlePrompt = showsPrompt(handlePromptFor, userId, listenerState)
+  const dismissHandlePrompt = () => setHandlePromptFor(promptFor => dismissPrompt(promptFor, userId))
 
   return (
     <AuthContext.Provider value={value}>

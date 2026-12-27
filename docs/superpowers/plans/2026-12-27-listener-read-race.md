@@ -24,7 +24,7 @@
 2. **A's save finishes after a switch to B:** its refresh reads B, and B's profile still arrives. Pinned in Task 1 (`refresh after a switch reads the new user`).
 3. **Session refresh for the same user:** the profile does not blink to null while it is read again. Pinned in Task 1 (`the same user keeps the profile during a re-read`).
 4. **A slow read from before a save finishes after the save's refresh:** the saved profile stays. Pinned in Task 1 (`the newest read for one user wins`).
-5. **A handle owner acts before their profile has loaded:** no handle prompt appears. In `auth.jsx`, so no automated test (spec §5); the Task 2 reviewer checks the condition.
+5. **A handle owner acts before their profile has loaded:** no handle prompt appears. Pinned in Task 2 (`the prompt waits for this user's own profile`).
 
 ---
 
@@ -69,9 +69,12 @@
 **Files:**
 - existing: `src/lib/followState.js`
 - existing: `src/lib/listenerLoad.js`
+- create: `src/lib/handlePrompt.js`
+- create: `src/lib/handlePrompt.test.mjs`
 - modify: `src/lib/auth.jsx`
 - modify: `src/components/Navbar.jsx`
 - modify: `src/components/v4/NavbarV4.jsx`
+- command: `node src/lib/handlePrompt.test.mjs`
 - command: `npm test`
 - command: `npm run lint:ratchet`
 - command: `npm run build`
@@ -91,10 +94,14 @@ The three `compare.mjs` commands run in this order and need the base from Step 1
   - the `getSession()` handler and the `onAuthStateChange` callback each call `listenerLoader.setUser(authUser?.id ?? null)` right after `setUser(authUser)`; when there is no user, the callback also calls `setListenerState(null)` and still closes the handle prompt; `setLoading(false)` stays where it is;
   - the effect's cleanup unsubscribes and calls `listenerLoader.setUser(null)`; its dependencies are `[listenerLoader]`;
   - in render, `const userId = user?.id ?? null` and `const listener = ownedValue(listenerState, userId, null)`;
-  - in the context value, `refreshListener: listenerLoader.refresh`, and `promptHandleClaim` calls `setHandlePromptFor(userId)` only if `userIdRef.current === userId`;
+  - in the context value, `refreshListener: listenerLoader.refresh`, and `promptHandleClaim` reads `userIdRef.current` when called and updates the holder with `requestPrompt(promptFor, userId, currentUserId)`;
   - `userIdRef = useRef(null)`, set to `userId` in a `useLayoutEffect` on `[userId]`;
-  - `const [handlePromptFor, setHandlePromptFor] = useState(null)` replaces `handlePromptOpen`; sign-out sets it to null, and `onDismiss` sets it to null only if it still equals the `userId` of the render it came from;
-  - `const showHandlePrompt = userId !== null && handlePromptFor === userId && listenerState?.owner === userId && !listener?.handle`, with a comment that a null `listener` alone can mean the profile is still loading.
+  - `const [handlePromptFor, setHandlePromptFor] = useState(null)` replaces `handlePromptOpen`; sign-out sets it to null, and `onDismiss` updates it with `dismissPrompt(promptFor, userId)`;
+  - `const showHandlePrompt = showsPrompt(handlePromptFor, userId, listenerState)`.
+  - `src/lib/handlePrompt.js` imports nothing and exports three pure functions, tested first in `handlePrompt.test.mjs`:
+    - `requestPrompt(promptFor, userId, currentUserId)` returns `userId` if it equals `currentUserId`, otherwise `promptFor`: `(null, 'a', 'a')` gives `'a'`, `('a', 'b', 'b')` gives `'b'`, `('b', 'a', 'b')` gives `'b'`;
+    - `dismissPrompt(promptFor, userId)` returns null if the two are equal, otherwise `promptFor`: `('b', 'b')` gives null, `('b', 'a')` gives `'b'`;
+    - `showsPrompt(promptFor, userId, listenerState)` is true only if `promptFor` and the state's `owner` both equal `userId` and the state's `value` has no handle. It is false for a null state, a state owned by another user, a value with a handle, another user, and a null user.
 - [ ] **Step 3: Implement** spec §4.3: add `key={user.id}` to `<AccountMenu>` in `Navbar.jsx` and `NavbarV4.jsx`, each with a one-line comment that a new user closes the menu and the profile editor, whose form holds the old user's profile.
 - [ ] **Step 4: Run** `npm test`, `npm run lint:ratchet` and `npm run build`. Expected: all exit 0.
 - [ ] **Step 5: Check** `git grep -nE "setListener\(|handlePromptOpen|setHandlePromptOpen" -- src`. Expected: no match. `git grep -n "<AccountMenu" -- src`. Expected: two matches, both with `key={user.id}`.
