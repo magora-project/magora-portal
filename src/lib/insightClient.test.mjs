@@ -59,3 +59,38 @@ test('postInsight takes no Supabase client', () => {
   const src = fs.readFileSync(fileURLToPath(new URL('./insightClient.js', import.meta.url)), 'utf8')
   assert.doesNotMatch(src, /supabase/i)
 })
+
+test('postInsight sends the access token it is given, and no header without one', async () => {
+  const cases = [
+    ['t', { 'Content-Type': 'application/json', Authorization: 'Bearer t' }],
+    [null, { 'Content-Type': 'application/json' }],
+  ]
+  for (const [accessToken, headers] of cases) {
+    const body = bodies()[1]
+    const expected = JSON.stringify(body)
+    const f = fakeFetch()
+    await postInsight(body, { fetch: f.fetch, accessToken })
+    const { url, init } = f.calls[0]
+    assert.equal(url, '/api/insight')
+    assert.deepEqual(init.headers, headers)
+    assert.equal(init.body, expected)
+  }
+})
+
+test('the insight requests that can need sign-in pass the session token', () => {
+  const read = path => fs.readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')
+  const withToken = /\{[^{}]*accessToken: await accessToken\(supabase\)[^{}]*\}\)/.source
+
+  const hooks = read('./useEcosystemInsight.js')
+  assert.equal(hooks.match(/postInsight\(/g).length, 2)
+  for (const builder of ['mobileInsightBody\\(m\\)', 'sessionInsightBody\\(s\\)']) {
+    assert.match(hooks, new RegExp(`postInsight\\(${builder}, ${withToken}`))
+  }
+
+  const modal = read('../components/ListenModal.jsx')
+  assert.match(modal, new RegExp(`postInsight\\(buildSessionInsightPayload\\(\\{[\\s\\S]{0,300}?\\}\\), ${withToken}`))
+  assert.doesNotMatch(modal, /fetch\(\s*['"`]\/api\/insight/)
+  const textareas = modal.match(/<textarea[\s\S]*?\/>/g)
+  assert.equal(textareas.length, 1)
+  assert.match(textareas[0], /maxLength=\{1000\}/)
+})

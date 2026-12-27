@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { supabase } from './supabase'
+import { accessToken } from './accessToken'
 import { postInsight } from './insightClient'
 import { mobileInsightBody, sessionInsightBody } from './insightRequests'
 
@@ -6,8 +8,8 @@ import { mobileInsightBody, sessionInsightBody } from './insightRequests'
 // used by both the live feed (MapPage) and the field journal (JournalPage). The server
 // stores the insight on public rows, so the next viewer reads it instead of regenerating;
 // the body also carries the Listen's fields, which the server uses (and does not save)
-// for an owner's private Listen it cannot read. The card owns its own collapsed/expanded
-// UI; this hook just holds per-Listen generation state
+// for a signed-in user on a Listen it cannot use, such as their private one. The card owns its
+// own collapsed/expanded UI; this hook just holds per-Listen generation state
 // (`insights[id]` → { loading | text | error }) and generates on demand.
 export function useEcosystemInsight() {
   const [insights, setInsights] = useState({})
@@ -15,7 +17,7 @@ export function useEcosystemInsight() {
   async function requestInsight(m) {
     setInsights(prev => ({ ...prev, [m.id]: { loading: true } }))
     try {
-      const text = await postInsight(mobileInsightBody(m), { fetch: window.fetch.bind(window) })
+      const text = await postInsight(mobileInsightBody(m), { fetch: window.fetch.bind(window), accessToken: await accessToken(supabase) })
       setInsights(prev => ({ ...prev, [m.id]: { text } }))
     } catch {
       setInsights(prev => ({ ...prev, [m.id]: { error: true } }))
@@ -34,7 +36,7 @@ export function useSessionInsight() {
   async function requestInsight(s) {
     setInsights(prev => ({ ...prev, [s.id]: { loading: true } }))
     try {
-      const text = await postInsight(sessionInsightBody(s), { fetch: window.fetch.bind(window) })
+      const text = await postInsight(sessionInsightBody(s), { fetch: window.fetch.bind(window), accessToken: await accessToken(supabase) })
       setInsights(prev => ({ ...prev, [s.id]: { text } }))
     } catch {
       setInsights(prev => ({ ...prev, [s.id]: { error: true } }))

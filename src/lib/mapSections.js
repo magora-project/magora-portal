@@ -7,12 +7,11 @@ export const MAP_SECTIONS = ['nodes', 'detections', 'aci', 'today', 'mobile', 's
 // The three sources behind the live feed. Their combined outcome decides the feed's error banner.
 export const FEED_SECTIONS = ['detections', 'mobile', 'sessions']
 
-// The /api/insight body for a feed card. The server loads the detection, and its node, by
-// detection_id (api/insight.js buildNodeInsightPrompt), so a card can ask for an insight even when
-// its node is not in the map's nodes list (#60). The nodes list holds only nodes with a plausible
-// detection, while the feed also shows unchecked ones, and cards can arrive before the list. The
-// node's habitat or name goes in `location` only when the card has it; the server prefers the
-// node it loads anyway, and uses `location` only when that node has no name or habitat notes.
+// The /api/insight body for a feed card. The server reads only `kind` and `id`, and loads the
+// detection and its node itself (api/insight.js insightForKind), so a card can ask for an insight
+// even when its node is not in the map's nodes list (#60). The nodes list holds only nodes with a
+// plausible detection, while the feed also shows unchecked ones, and cards can arrive before the
+// list. The other fields, `location` among them, are ignored by the server.
 export function nodeInsightRequest(d, node) {
   const body = {
     kind:            'node_detection',
