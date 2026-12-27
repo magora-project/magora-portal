@@ -1,6 +1,6 @@
-// Reads the current user's listener profile and applies only the newest read, so one user's profile
-// is never put under another. No React or Supabase import: the read is passed in, so node:test can
-// run this.
+// Reads the current user's listener profile and applies only the newest read, labelled with its
+// owner. After a switch the last applied result is still the old user's, so read it with ownedValue
+// (./followState.js). No React or Supabase import: the read is passed in, so node:test can run this.
 
 import { startOwnedLoad } from './followState.js'
 
