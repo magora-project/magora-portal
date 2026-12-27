@@ -139,6 +139,8 @@
 .v4-fc-fact { margin: 0; font-size: 13px; line-height: 1.5; color: var(--c-forest-text-sub); }
 .v4-fc-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .v4-fc-species { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.v4-fc-listen .v4-fc-link { display: inline-block; min-height: 24px; line-height: 24px; }
+.v4-fc-listen .v4-fc-species { gap: 0; }
 .v4-fc-species li { display: flex; justify-content: space-between; gap: 10px; font-weight: 700; font-size: 14px; }
 .v4-fc-conf { font-family: var(--font-mono); font-size: 11px; color: var(--c-forest-text-muted); }
 .v4-fc-insight { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }

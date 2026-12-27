@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "type": "spec",
+  "slot": "spec",
+  "input": {
+    "kind": "blob",
+    "identity": "3fb5950f772cb232b609b6b7d3acb921dde6dd20",
+    "path": "docs/superpowers/specs/2026-12-26-follow-list-race-design.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [
+    {
+      "id": "spec--aac248826725--1#F2",
+      "severity": "P2",
+      "summary": "Updating the current-owner ref in a passive effect leaves it stale between a committed pair change and effect execution, so a toggle completing in that interval can be incorrectly accepted or discarded, violating R-6; specify synchronization with the committed owner before asynchronous completions can run.",
+      "file": "docs/superpowers/specs/2026-12-26-follow-list-race-design.md",
+      "line": 85,
+      "disposition": {
+        "kind": "fixed",
+        "by": "spec--3fb5950f772c--1"
+      }
+    }
+  ],
+  "supersedes": "spec--aac248826725--1",
+  "createdAt": "2026-12-27T06:06:51.586Z"
+}

@@ -6,6 +6,10 @@
   `.github/lint-baseline.json`).
 - **Decisions (David, 2026-12-22):** delete both unused endpoints (§3.1); the `spatial_ref_sys`
   grants are removed by Supabase on request, with a read-only check script here (§3.3).
+- **Amendment (David, 2026-12-24; measured 2026-12-26):** production runs PostgreSQL 17.6, where
+  `anon` and `authenticated` also hold MAINTAIN on `public.spatial_ref_sys` (`has_table_privilege`,
+  read-only, 2026-12-26). MAINTAIN joins the revoke (§3.3 item 1) and the check (§3.3 item 2).
+  §§3.1, 3.2 and the rest of §3.3 shipped in #145 unchanged.
 
 This document specifies; it implements nothing.
 
@@ -22,7 +26,9 @@ Four items, read from the tree at `c6faecf` and, for §1.4, from production on 2
    refuse when it is unset. Production has `CRON_SECRET`; Preview does not (`vercel env ls`,
    2026-12-22), and every Preview deploy uses production Supabase (`AGENTS.md`).
 4. **`public.spatial_ref_sys`** (PostGIS, in `public`, RLS off) grants `anon` and `authenticated`
-   INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER and REFERENCES, as well as SELECT. The owner and the
+   INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER and REFERENCES, as well as SELECT; on PostgreSQL 17
+   (production is 17.6) they also hold MAINTAIN, which allows VACUUM, ANALYZE, REINDEX, CLUSTER,
+   REFRESH MATERIALIZED VIEW and LOCK TABLE (measured 2026-12-26). The owner and the
    grantor of every grant is `supabase_admin` (a superuser), with no grant option. `postgres`, the
    role migrations run as, is neither the owner, a superuser, nor a member of `supabase_admin`. The
    20260725 migration already recorded these grants as a known item.
@@ -72,7 +78,7 @@ relocatable), and dropping and re-creating it would cascade into every geography
 
 1. **Support request.** David asks Supabase support to run, as `supabase_admin`, on project
    `wqxmmuwrfltpaxnuddwk`:
-   `REVOKE INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES ON public.spatial_ref_sys FROM anon, authenticated;`
+   `REVOKE INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES, MAINTAIN ON public.spatial_ref_sys FROM anon, authenticated;`
    SELECT stays, so PostGIS reads by every role keep working. The PR carries the request text.
 2. **Check script** `scripts/db/spatial-ref-sys-grants-check.mjs`, modelled on
    `scripts/db/insight-lockdown-check.mjs` (output and exit codes) and
@@ -85,8 +91,11 @@ relocatable), and dropping and re-creating it would cascade into every geography
    - Exports `checks({ one })`, the list of `[name, fn]` pairs:
      - `anon and authenticated hold no write privilege on public.spatial_ref_sys`: for each role in
        `anon`, `authenticated` and each privilege in INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER,
-       REFERENCES, `has_table_privilege(role, 'public.spatial_ref_sys', priv)`. Passes when every
-       answer is false; otherwise lists the held pairs.
+       REFERENCES, MAINTAIN, `has_table_privilege(role, 'public.spatial_ref_sys', priv)`. Passes
+       when every answer is false; otherwise lists the held pairs. MAINTAIN exists from
+       PostgreSQL 17; on an older server its query errors, and the check FAILs, naming each such
+       pair as unverified by its error code and still listing every other held pair (a failed
+       query never stops the loop). The check's name stays as above, so a passing line still reads the same.
      - `anon and authenticated can still read public.spatial_ref_sys`: `has_table_privilege` SELECT
        is true for both.
      - `SRID 4326 is present`: `select count(*) from public.spatial_ref_sys where srid = 4326` is 1.
@@ -116,7 +125,11 @@ breaks a read, Supabase re-grants on request.
   answers from a table, covering all clear (all PASS), one write privilege held (FAIL naming it),
   SELECT missing (FAIL), and SRID 4326 missing (FAIL); `runChecks` returns the failure count.
 - **Live run** of the check script against production, recorded in the PR with its exit status:
-  expected exit 1 today, on the write-privilege check only.
+  expected exit 1 today, on the write-privilege check only. Run on 2026-12-26 before the
+  MAINTAIN amendment: exit 1 on that check only, as expected.
+- **MAINTAIN (amendment):** the test asserts `WRITE_PRIVILEGES` includes MAINTAIN, and that a held
+  `authenticated:MAINTAIN` alone fails the first check and is named in its FAIL line. That case must
+  fail on the code from #145; run it once before the change and record that.
 - **Deletion:** `npm test`, `npm run lint:ratchet` and `npm run build` pass after the deletion; a
   grep for `update-location` and `seed-guilds` in `src/ api/ scripts/ vercel.json` finds nothing.
 - **After the Production deploy,** two requests that write nothing on either version:

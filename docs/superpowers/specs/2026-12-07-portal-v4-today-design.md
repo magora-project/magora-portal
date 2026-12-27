@@ -10,10 +10,13 @@
   audit, instead of axe.
   Amended 2026-12-21 (D-10): the browser makes no insight write. Insight requests use the insight write
   lockdown's request bodies, and `/api/insight` is the only writer (§4.4).
+  Amended 2026-12-26: the §4.6 audit, run on `main` 7fe6e6c after PR 2 merged, failed two Lighthouse
+  audits (`label-content-name-mismatch` on the v4 nav lockup, `target-size` on the Listen cards' links).
+  §4.6 now states both requirements, the audit's clock, and PR 3 (§7) fixes them.
 - **Depends on:** `docs/superpowers/specs/2026-11-23-insight-write-lockdown-design.md` (§3.1, and the
   plan's client task). PR 1's insight work needs a `main` that contains the lockdown's client change, and
   this spec's branch is pushed only after the lockdown PR has merged.
-- **Lane:** Specced. Depth: `standard` for both PRs (no migration, no `api/` change, no control file).
+- **Lane:** Specced. Depth: `standard` for every PR (no migration, no `api/` change, no control file).
 - **Parent:** `docs/superpowers/specs/2026-11-21-portal-v4-foundation-design.md` (§7 page specs). This is
   the first page spec. The foundation's switch, `BrandPage`, `token()`, no-hex guard and screenshot harness
   are used as they are.
@@ -248,10 +251,20 @@ so a capture cannot reach `/api` or Supabase.
   and up), pinned by a unit test that reads the v4 values from `src/styles/tokens.css`. The pairs are
   named in the plan from the tokens `v4.css` uses: hero text on the poster ground, door glosses and mono
   labels on cream, voice and body text on the card ground.
+- The v4 nav's home link keeps its accessible name "Magora Project home", and that name contains the
+  lockup's visible text (WCAG 2.5.3): `Lockup` renders a space between "Magora" and "Project", so the
+  visible text reads "Magora Project", not "MagoraProject". The lockup's rendered size does not change.
+- Every link in a Listen card (`.v4-fc-listen`: the "Listened by" link and each species link) is at least
+  24 px tall (WCAG 2.5.8): `display: inline-block`, `min-height: 24px`, `line-height: 24px`, and the
+  species list's gap is 0 inside Listen cards, so each row is 24 px instead of 21 px. Node cards are
+  unchanged.
 - A manual audit is recorded in the PR: Chrome's Lighthouse accessibility audit on the v4 `/` served by
   the harness's `serve` (fixtures, no production), with no failing audit, and a keyboard pass reaching
-  every door, card, tab and insight button in order. No axe dependency is added: it would change
-  `package.json`, a control file.
+  every door, card, tab and insight button in order. The audit runs with the page clock at the fixtures'
+  `NOW` (`fixtures/supabase.mjs`) and `timezoneId: 'UTC'`, as `capture` does: on the real clock `serve`
+  shows the quiet-day card and no voice cards, so the pass could not reach them. It may run headless
+  (Playwright's Chromium, Lighthouse over CDP, routed through the harness's own fixtures) if the PR says
+  so. No axe dependency is added: it would change `package.json`, a control file.
 
 ## 5. Out of scope
 
@@ -295,5 +308,8 @@ ACI list, Pipeline and Commons; any server-side generation of voice lines.
    `main` that contains the lockdown's client change, and pushed only after the lockdown PR merges.
 2. **v4 Today.** Fonts and tokens (§4.2), the v4 components, `todaySelectors`, the contrast test,
    `TodayV4`, and the `/` route wiring. `standard`, `specced`.
+3. **Accessibility fixes** (added 2026-12-26): the lockup space and the Listen-card link size (§4.6),
+   then the §4.6 audit again on the PR head. Current brand stays 32/32 `ok`; the v4 `/` captures change
+   (Listen cards 27 px taller at 1280 px) and the PR records it. `standard`, `specced`.
 
-Both link this spec and the plan.
+All three link this spec and the plan.
