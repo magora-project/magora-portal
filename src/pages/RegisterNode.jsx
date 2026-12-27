@@ -70,7 +70,7 @@ export default function RegisterNode() {
     setEbirdStatus('loading')
     ebirdRef.current = setTimeout(async () => {
       try {
-        const r = await fetch(`/api/regional-species?lat=${lat}&lon=${lon}`)
+        const r = await fetch(`/api/regional-species?lat=${lat.toFixed(2)}&lon=${lon.toFixed(2)}`)
         const data = await r.json()
         if (!r.ok || !data.species?.length) { setEbirdStatus('error'); return }
         setWhitelist(data.species)

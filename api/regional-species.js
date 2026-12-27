@@ -1,8 +1,18 @@
+import { parseCoord } from './_lib/params.js'
+
 export default async function handler(req, res) {
+  // Only a found list may be cached, so every other answer keeps this.
+  res.setHeader('Cache-Control', 'no-store')
   if (req.method !== 'GET') return res.status(405).json({ error: 'GET only' })
 
-  const { lat, lon } = req.query
-  if (!lat || !lon) return res.status(400).json({ error: 'lat and lon required' })
+  const latitude = parseCoord(req.query.lat, 90)
+  const longitude = parseCoord(req.query.lon, 180)
+  if (latitude === null || longitude === null) {
+    return res.status(400).json({ error: 'lat and lon must be decimal degrees' })
+  }
+  // About 1 km, against a 50 km search radius (spec 2026-12-26 §3.4).
+  const lat = Number(latitude.toFixed(2))
+  const lon = Number(longitude.toFixed(2))
 
   const ebirdKey = process.env.EBIRD_API_KEY
   if (!ebirdKey) return res.status(500).json({ error: 'eBird API key not configured' })
@@ -24,8 +34,11 @@ export default async function handler(req, res) {
       }
     }
     const species = [...seen.values()]
+    if (species.length > 0) res.setHeader('Cache-Control', 'public, s-maxage=86400')
     return res.status(200).json({ species, count: species.length })
   } catch (e) {
-    return res.status(500).json({ error: e.message })
+    // The message can quote the request's headers, which hold the key.
+    console.error('regional species lookup failed:', e.name)
+    return res.status(500).json({ error: 'Could not load regional species' })
   }
 }
