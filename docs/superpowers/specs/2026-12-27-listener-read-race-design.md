@@ -39,8 +39,10 @@ after one writes A's name, bio, region and avatar path to B's row.
   after that. If its read is cancelled, it resolves at the cancel.
 - **R-6** A failed read gives a null `listener`, as today. A read whose promise rejects does the same, and
   causes no unhandled rejection.
-- **R-7** The handle prompt shows only to the user it was opened for. It still closes on sign-out and does
-  not show to a user who has a handle.
+- **R-7** The handle prompt shows only to the user it was opened for, only after a profile read for that
+  user has been applied, and only if the applied profile has no handle. It still closes on sign-out. A
+  failed read counts as a profile with no handle, as today, so after one the prompt can still show to a
+  user who has a handle.
 - **R-8** When the signed-in user changes, an open account menu and profile editor close. Unsaved edits in
   the editor are lost. A session refresh for the same user closes neither.
 - **R-9** The context's shape, and the queries sent while the user does not change, are the same as today.
@@ -84,8 +86,10 @@ whose read is cancelled, so a form that awaits it cannot stay busy.
 - The context's `refreshListener` is `loader.refresh`.
 - `handlePromptOpen` becomes `handlePromptFor`, a user id or null. `promptHandleClaim` sets it to the
   `user?.id ?? null` of the render it came from, so a call that finishes after a switch does not prompt the
-  new user. The prompt shows when `user` exists, `handlePromptFor === user.id` and `listener` has no
-  handle. Sign-out and dismissal set it to null, as they set `handlePromptOpen` to false today.
+  new user. The prompt shows when `user` exists, `handlePromptFor === user.id`, the listener state's
+  `owner` is `user.id` (a read for this user has been applied) and `listener` has no handle. Today it also
+  shows while the first read is pending. Sign-out and dismissal set `handlePromptFor` to null, as they set
+  `handlePromptOpen` to false today.
 
 ### 4.3 Navbars
 
@@ -124,7 +128,8 @@ comparison on the PR head (current brand) must be 32/32 `ok`.
 - A save already in flight when the user changes: `ProfileEditorModal` and the `JournalPage` claim form
   take the user from `getSession()` after the click.
 - The order of `getSession()` and the first auth event at startup, which decides `user` itself.
-- Keeping the last profile, or showing an error, when a read fails.
+- Keeping the last profile, showing an error, or telling a failed read from a user with no profile:
+  `getListenerByUser` returns null for both.
 - #151 and #152.
 
 ## 7. Delivery
