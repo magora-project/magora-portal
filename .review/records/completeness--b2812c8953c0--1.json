@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "type": "prepush",
+  "slot": "completeness",
+  "input": {
+    "kind": "pr",
+    "identity": "b2812c8953c01042335a40150af1d087ef2cd6d3",
+    "mergeBase": "7fe6e6c0a768da7095fa7a65e02a1719b2da9040",
+    "head": "97345f8cdb553892bccc6a14f2a23ac39ae161bb"
+  },
+  "reviewer": {
+    "vendor": "google",
+    "model": "gemini-3.1-pro-preview"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "fail",
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "P1",
+      "summary": "The plan requires test_nothing_is_printed to assert that SECRET-ATTR appears in no stream or message, but this assertion was not added.",
+      "file": "scripts/review/test_gemini_review.py",
+      "line": 328
+    }
+  ],
+  "supersedes": null,
+  "createdAt": "2026-12-27T16:14:41.146Z"
+}
