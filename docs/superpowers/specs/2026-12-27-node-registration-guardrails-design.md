@@ -86,10 +86,12 @@ The steward does not see a hidden node either, and neither does the node itself.
   as in `20261106`. That migration's grant to `anon` and `authenticated` must **not** be copied:
   `20261221_function_execute_grants` made the function service_role only.
 
+- `set_node_banner` returns the whole `nodes` row to the steward, so for a hidden node it raises the
+  same `node not found` error as for an unknown id. The rest of its body and its grants are unchanged.
+
 Left as they are:
 
 - The follower counts return a number to someone who already has the node's id.
-- `set_node_banner` lets the steward change a photo nobody can see.
 - `range-allowlist-build` may keep building the species list for the node's area.
 - `rotate-node-credentials` is for operators.
 
@@ -113,7 +115,7 @@ this system.
 
 ### 3.6 Registration limits
 
-Two functions, both service_role only:
+Three functions, all service_role only:
 
 - `node_registration_refusal(p_owner_id uuid)` returns `null`, or the first code that applies:
 
@@ -127,7 +129,9 @@ Two functions, both service_role only:
 - `register_node(...)` takes the node's fields. It takes one transaction-level advisory lock, calls
   `node_registration_refusal`, and inserts the row only if that returned `null`. It returns the code, or
   `null` on success. The lock makes simultaneous registrations take turns, so neither limit can be
-  overrun.
+  overrun. Under the lock it also raises an error if no auth user has the new node's id.
+- `cancel_node_registration(p_node_id uuid)` takes the same lock and deletes that `nodes` row if it was
+  created in the last hour. It succeeds when there is no such row.
 
 The limits live in this function and not in a trigger on `nodes`. A staging refresh and an operator's
 manual insert are then not blocked, and an operator can still add a node when the daily limit is used up.
@@ -139,9 +143,16 @@ Hidden nodes do not count towards the 20, so hiding spam frees places for real b
 1. calls `node_registration_refusal` before creating the auth user, so a refused request normally
    creates nothing;
 2. creates the auth user and calls `register_node` instead of inserting the row;
-3. on a refusal or an error at that point, deletes the auth user, and logs its id if the delete fails;
-4. answers a refusal with `{ error, code }`: 429 for the two limits, 403 for the other two;
-5. answers 500 and creates no node if either call fails. An unknown code is treated as a refusal.
+3. on a refusal at that point, deletes the auth user;
+4. on an error at that point, deletes the auth user and then calls `cancel_node_registration`. An error
+   can mean the row was saved and only the answer was lost, and `nodes.id` has no foreign key to
+   `auth.users`, so deleting the auth user alone would leave a public node that nobody can use. In this
+   order, a `register_node` that finished is undone, and one that runs late finds no auth user and
+   fails;
+5. logs the node id if either cleanup step fails, so an operator can finish it by hand;
+6. answers a refusal with `{ error, code }`: 429 for the two limits, 403 for the other two. An unknown
+   code is treated as an error;
+7. answers 500 if any call fails. No node remains unless a cleanup step also failed, which is logged.
 
 `api/register-node.js` drops `recentNodeCount` and passes the refusal through. The wizard already shows
 `error`. Messages:
@@ -189,6 +200,8 @@ After a successful registration, `api/register-node.js` posts one message throug
 - Someone can use up the daily limit on purpose and block real builders for a day. Hiding those nodes
   frees the places. A CAPTCHA is the next step if this happens.
 - It does not cap how much one node uploads (P19), or change how the provision secret works (P16).
+- If the connection drops after `provision-node` answers, the node exists but its steward never saw the
+  credentials, as today. An operator can issue new ones with `rotate-node-credentials`.
 - Hiding does not recall share images already cached elsewhere, a banner photo opened by its direct
   storage link, or species that a fake node's detections added to `species`.
 - `hidden_node_ids()` tells anyone who calls it which ids are hidden. It gives ids only, no names or
@@ -202,7 +215,7 @@ Each production step needs David's or Noah's explicit approval.
 
 1. The PR is green at its final head.
 2. Capture production's current definitions of `occurrences_view`, `public_journal_followers`,
-   `claim_node_insights`, and the policies on the eight tables. Stop if they differ from the repo.
+   `claim_node_insights`, `set_node_banner`, and the policies on the eight tables. Stop if they differ from the repo.
 3. Apply the migration. It hides nothing by itself, and the old code keeps working with it.
 4. Deploy `provision-node`, with JWT verification still off. It works with the old endpoint. This comes
    before the merge, because the new endpoint without it would have no limit at all.
@@ -225,17 +238,21 @@ refuses to run while any node is hidden, because dropping the rules would publis
 3. A hidden node's insert into `detections` and `aci_logs` is refused; a visible node's succeeds.
 4. `claim_node_insights` skips the hidden node, and `anon` and `authenticated` still cannot execute it.
 5. `anon` and `authenticated` cannot read or write `hidden_nodes`, or execute `hide_node`, `unhide_node`,
-   `node_registration_refusal` or `register_node`.
+   `node_registration_refusal`, `register_node` or `cancel_node_registration`. The steward's
+   `set_node_banner` call on a hidden node is refused and returns no row.
 6. Each refusal code, at and just below its limit. A hidden node does not count towards the daily limit.
 7. Two connections registering at the same moment with one place left: exactly one succeeds. This runs
    for the account limit and for the daily limit.
-8. The rollback refuses while a node is hidden, and otherwise restores the previous definitions.
-9. A check that lists every table in `public` with a foreign key to `nodes`, and fails on one that has
+8. After `register_node` commits, deleting the auth user and calling `cancel_node_registration` leaves no
+   `nodes` row. With the auth user already deleted, `register_node` fails and inserts nothing. A node
+   older than an hour is not deleted.
+9. The rollback refuses while a node is hidden, and otherwise restores the previous definitions.
+10. A check that lists every table in `public` with a foreign key to `nodes`, and fails on one that has
    neither a hide policy nor a listed reason. A future table then cannot leak silently.
 
 **Endpoint and function:** each input check at its edges; each refusal's status and message; a failed
-refusal check creates no auth user; a refused `register_node` deletes the auth user; the alert's contents,
-escaping, timeout and failure; no credentials in the alert or the logs.
+refusal check creates no auth user; a refused `register_node` deletes the auth user; a `register_node`
+whose answer is lost triggers both cleanup steps in order; a failed cleanup is logged; the alert's contents, escaping, timeout and failure; no credentials in the alert or the logs.
 
 **Speed:** on the local stack with 500,000 detections and 10 hidden nodes, compare the feed query, the
 node page queries and the map's node query before and after, using `EXPLAIN (ANALYZE)` as `anon`. Pass
