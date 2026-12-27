@@ -3,7 +3,8 @@
 - **Date:** 2026-12-26
 - **Status:** design approved by David 2026-12-26 (option 1 below, with the `JournalPage` fix)
 - **Issue:** #144
-- **Lane:** Specced. Depth: `standard` (no migration, no `api/` change, no control file).
+- **Lane:** Specced. Depth: `subtle-correctness` (`AGENTS.md`: concurrency). No migration, no `api/`
+  change, no control file.
 
 ## 1. Problem
 
@@ -112,4 +113,4 @@ PR head (current brand) must be 32/32 `ok`.
 
 ## 7. Delivery
 
-One PR, `standard`, `specced`, that closes #144.
+One PR, `subtle-correctness`, `specced`, that closes #144.
