@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "type": "spec",
+  "slot": "spec",
+  "input": {
+    "kind": "blob",
+    "identity": "b09717a4b0cf9b106fff9f641ddab67b56e703cb",
+    "path": "docs/superpowers/specs/2026-12-26-follow-list-race-design.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "fail",
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "P2",
+      "summary": "Comparing only the captured owner permits a pending toggle to update following after switching A→B→A (or profile X→Y→X), violating R-6 because the guard does not detect intervening viewer or profile changes.",
+      "file": "docs/superpowers/specs/2026-12-26-follow-list-race-design.md",
+      "line": 82
+    }
+  ],
+  "supersedes": null,
+  "createdAt": "2026-12-27T06:06:11.791Z"
+}

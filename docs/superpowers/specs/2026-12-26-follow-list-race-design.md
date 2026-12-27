@@ -32,8 +32,10 @@ code, not reproduced at runtime:
   rejects does the same, and causes no unhandled rejection.
 - **R-5** `useTodayFeed`'s return value and the queries sent for a viewer who does not change are the same
   as today.
-- **R-6** A `JournalPage` toggle that finishes after the viewer or profile has changed does not change
-  `following`.
+- **R-6** A `JournalPage` toggle that finishes while a different viewer or profile is current does not
+  change `following`. If the pair it was clicked for is current when it finishes, its result applies, even
+  if another pair was current in between (A to B to A): the write succeeded for that pair, so the result
+  is true of it, and dropping it could leave a value read before the write.
 
 ## 3. Options
 
@@ -80,7 +82,8 @@ Signing out needs no clearing: with no viewer, `ownedValue` returns the fallback
   unless both exist. The effect stays on `[profile, user]` and uses `startOwnedLoad`; `following` is
   derived with `ownedValue(state, owner, false)`.
 - `toggleFollow` captures the owner when clicked. After its write succeeds, it sets `following` only if
-  that owner is still the current one, read from a ref that an effect keeps up to date (R-6). The writes
+  that owner equals the current one when it finishes, read from a ref that an effect keeps up to date. It
+  compares owners, not whether a change happened in between (R-6). The writes
   it sends and its busy flag do not change.
 
 ## 5. Testing
