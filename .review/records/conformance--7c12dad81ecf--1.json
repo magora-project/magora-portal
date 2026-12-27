@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "type": "conformance",
+  "slot": "conformance",
+  "input": {
+    "kind": "pr",
+    "identity": "7c12dad81ecf0b478b6cae8b421db882e6fa5856",
+    "mergeBase": "aa1cddb1031c1ac00735951ed6da55c64ba0fc2c",
+    "head": "d7bf1f06571fab09b74190b0ed35c5a06552e407"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [],
+  "supersedes": null,
+  "conformance": {
+    "tasks": [
+      "T1",
+      "T2"
+    ],
+    "deviations": [],
+    "commands": [
+      {
+        "cmd": "node src/lib/listenerLoad.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "npm test",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run lint:ratchet",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run build",
+        "exit": 0
+      },
+      {
+        "cmd": "node scripts/visual/compare.mjs build --here --out .visual/listener",
+        "exit": 0
+      },
+      {
+        "cmd": "node scripts/visual/compare.mjs capture --dist .visual/listener/dist --out .visual/listener/shots --brand current",
+        "exit": 0
+      },
+      {
+        "cmd": "node scripts/visual/compare.mjs diff .visual/base/shots-a .visual/listener/shots",
+        "exit": 0
+      }
+    ],
+    "plan": {
+      "path": "docs/superpowers/plans/2026-12-27-listener-read-race.md",
+      "blob": "e434206038667f8efad4993efd7cb8338fa6a0df"
+    }
+  },
+  "createdAt": "2026-12-27T20:37:26.432Z"
+}

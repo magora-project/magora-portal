@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "type": "plan",
+  "slot": "plan",
+  "input": {
+    "kind": "blob",
+    "identity": "49b29279baef6c09f352c2f42c8a7291e98e1a73",
+    "path": "docs/superpowers/plans/2026-12-27-listener-read-race.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [],
+  "supersedes": "plan--e43420603866--1",
+  "rev": "aa1cddb1031c1ac00735951ed6da55c64ba0fc2c",
+  "tasks": [
+    "T1",
+    "T2"
+  ],
+  "createdAt": "2026-12-27T20:50:25.849Z"
+}
