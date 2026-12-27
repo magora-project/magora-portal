@@ -67,7 +67,7 @@
   - As H, an insert into `detections` and into `aci_logs` fails with 42501 and "row-level security". As V, both succeed.
   - After `unhide_node(H)`, every read above returns H's row too.
   - `hide_node` raises for an unknown id, for `''` and for `'  '`. A second `hide_node(H, 'other')` succeeds and leaves `reason = 'spam'` and `hidden_at` unchanged. `unhide_node(V)` raises.
-  - With recent unread detections on H and V, `claim_node_insights(20)` as `service_role` returns V's id only. `anon` and `authenticated` cannot execute it.
+  - With one claimable detection on each of H and V (named, confidence 0.9, no insight, detected now), `claim_node_insights(20)` as `service_role` returns the id of V's detection and not of H's. The function returns detection ids, not node ids. `anon` and `authenticated` cannot execute it.
   - As S, `set_node_banner(H, null)` raises `node not found`; `set_node_banner(V, null)` returns V's row.
   - `anon` and `authenticated` get "permission denied" on select, insert, update and delete of `hidden_nodes`, and on executing `hide_node` and `unhide_node`. Both can execute `hidden_node_ids()`.
   - `every table that references nodes is covered`: from `pg_constraint`, list `public` tables with a foreign key to `public.nodes`. Each has a restrictive SELECT policy, or is in this map in the test: `node_follows` and `journal_follows` ("own rows only"), `hidden_nodes` ("no client access"). Assert too that `nodes` and `pulse_narratives` have the policy, since they have no such key.
@@ -135,12 +135,12 @@
 **Interfaces:**
 - Consumes: Task 1 and 2's functions.
 
-- [ ] **Step 1: Write the script.** On its own stack, apply every migration before `20261228_node_registration_guardrails.sql`. Seed 20 nodes and 500,000 detections over 60 days with the table's user triggers disabled and `range_status = 'plausible'`, then `analyze`. Measure as `anon` with `EXPLAIN (ANALYZE, FORMAT JSON)`: one warm-up, then the median of 15 runs, for the SQL equivalents of:
+- [ ] **Step 1: Write the script.** On its own stack, apply every migration before `20261228_node_registration_guardrails.sql`. Seed 20 nodes and 500,000 detections over 60 days with the table's user triggers disabled and `range_status = 'plausible'`, then `analyze`. Measure as `anon` with `EXPLAIN (ANALYZE, VERBOSE, FORMAT JSON)` (without `VERBOSE` the plan omits the expressions Step 2 looks for): one warm-up, then the median of 15 runs, for the SQL equivalents of:
   - the feed query and the map's `nodes` query in `mapSections.js` `todayQueries`;
   - the node page's detections and `aci_logs` reads in `NodePage.jsx`.
 
   Then apply the new migration, hide 10 nodes, and measure again.
-- [ ] **Step 2: Speed checks**, for each query: the set of indexes used is unchanged; `hidden_node_ids` appears only under an `InitPlan` node with `Actual Loops` = 1 for each table read; the median grows by at most 10 ms. Print both medians.
+- [ ] **Step 2: Speed checks**, for each query: the set of indexes used is unchanged; after the migration, `hidden_node_ids` appears in the `Output` of at least one `InitPlan` node, every such node has `Actual Loops` = 1, and it appears in no `Filter`, `Index Cond` or `Output` elsewhere; the median grows by at most 10 ms. Print both medians.
 - [ ] **Step 3: Concurrency checks** `one place left, two callers`, once for the account limit (4 recent nodes for one owner) and once for the daily limit (19 recent nodes, two different owners). Two connections each open a transaction. The first calls `register_node` and holds; the second calls it and must still be waiting after 500 ms (read `wait_event_type = 'Lock'` from `pg_stat_activity`). Commit the first. Assert the results are `null` and the limit's code, and that exactly one row was added.
 - [ ] **Step 4: Prove the lock matters.** Replace `register_node` on the local stack with a copy that has no lock line and run the same scenario. The script fails itself unless both callers then succeed. Restore the real function afterwards.
 - [ ] **Step 5: Run** `node scripts/db/node-registration-check.mjs`. Expected: every line PASS, exit 0. If a speed check fails, stop and go back to spec §3.2; do not raise the bar.
@@ -209,13 +209,13 @@
   - A body of `undefined`, `null`, `'x'` or `[]` is refused, not thrown.
 - [ ] **Step 2: Write the failing tests for `notify.js`.**
   - `summarizeRegistration` contains the coordinates, `nodeUrl`, the owner id and exactly `select public.hide_node('<nodeId>', 'reason');`. For the name `<!channel> & <https://evil.example|x>` it contains `&lt;!channel&gt; &amp; &lt;https://evil.example|x&gt;` and no `<!channel>`.
-  - `postOperatorAlert` passes an `AbortSignal` to `fetch`, and returns `{ ok: false }` when `fetch` rejects with an abort. With no `SLACK_WEBHOOK_URL` it sends nothing.
+  - `a webhook that never answers`: stub `fetch` with a promise that settles only by rejecting when `init.signal` aborts. In real time, `postOperatorAlert` resolves with `ok: false` after at least 2.5 and less than 4.5 seconds. The test holds a 6-second timer that fails it, because the timer behind `AbortSignal.timeout` does not keep Node running. `ALERT_TIMEOUT_MS === 3000`. With no `SLACK_WEBHOOK_URL` it sends nothing.
 - [ ] **Step 3: Update `api/register-node.test.mjs`.** `BODY` uses `rpi-4` and `wetland`. The nodes read is no longer an allowed URL, so a leftover `recentNodeCount` fails the test. Add:
   - Bad input is 400 with the auth call only; nothing reaches `provision-node`.
   - The body sent to `provision-node` holds the parsed values and the token's `owner_id`.
   - For each refusal code, an upstream 429 or 403 with `{ error, code }` is passed through with the same status and body, and no alert is sent.
   - On success one alert is posted, its text holds `https://portal.test/node/<node_id>` for the request header `host: portal.test`, and it contains neither the returned email nor the password.
-  - `a failed alert`: when the webhook rejects, answers 500, or is not configured, the answer is still 200 with the credentials, and one log line holds the node id and not the webhook address, email or password.
+  - `a failed alert`: when the webhook rejects, answers 500, never answers (the same stub, answered within 4.5 seconds), or is not configured, the answer is still 200 with the credentials, and one log line holds the node id and not the webhook address, email or password.
 - [ ] **Step 4: Run the three test files.** Expected: FAIL for the reasons above.
 - [ ] **Step 5: Implement.** In `register-node.js`, the order is: method, configuration, session, `parseRegistration`, `provision-node`, alert, answer. Remove `recentNodeCount`, `RATE_WINDOW_DAYS` and `RATE_LIMIT`, and correct the header comment that describes them. In `RegisterNode.jsx`, import the two lists and set `maxLength={60}` on the name input; change nothing else.
 - [ ] **Step 6: Run every command in the Files block.** Expected: all pass.
