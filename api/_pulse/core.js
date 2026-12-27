@@ -1,7 +1,7 @@
 // Pulse Agent v1 — the two entry points over one shared pure core (+ v1.1 D5 routing).
 //
 //   runCore(nodeId, window)                        pure-ish: generateCandidates -> scorePulses
-//   pulseOnDemand(nodeId, window?, surface?)       interactive; cache-first (freshness TTL)
+//   pulseOnDemand(nodeId, surface?)                interactive; current day, cache-first (TTL)
 //   pulseBatch(nodeId, window, cadence)            cron; generate -> store all -> notify
 //
 // Both modes call runCore and store through the same idempotent upsert. Storage is
@@ -15,6 +15,7 @@
 import { WEIGHTS_VERSION, PULSE_ONDEMAND_TTL_MS, SURFACES, DEFAULT_SURFACE, SURFACE_AFFORDANCE } from './payload.js'
 import { loadWeights, fetchPulsesForWindow, storePulse } from './db.js'
 import { generateCandidates } from './generate.js'
+import { nodeCoords } from './sources.js'
 import { scorePulses } from './score.js'
 import { assignSurfaces } from './select.js'
 import { postOperatorAlert, summarizeRun } from './notify.js'
@@ -58,11 +59,12 @@ function resolveSelected(ranked, selection, surface) {
 }
 
 /**
- * Interactive entry point. Cache-first: if the stored pulses for this resolved window are
- * fresh (top generated within PULSE_ONDEMAND_TTL, 6h) reuse them, else generate -> score
- * -> store. Returns the top pulse (unchanged) plus response-only `selection` scoped to the
- * requested surface (per_surface carries only that key) and `selected`, that surface's routed
- * payload.
+ * Interactive entry point, always for the current UTC day: the caller chooses no window.
+ * Cache-first: if the stored pulses for that window are fresh (top generated within
+ * PULSE_ONDEMAND_TTL, 6h) reuse them, else generate -> score -> store, but only for an active
+ * node. An inactive or unknown node, or a failed node read, gets the nothing-to-say result.
+ * Returns the top pulse (unchanged) plus response-only `selection` scoped to the requested
+ * surface (per_surface carries only that key) and `selected`, that surface's routed payload.
  *
  * `pulse` and `selected` are NOT the same thing and callers should pick deliberately: `pulse`
  * is the window's top-ranked payload regardless of surface eligibility, while `selected` is
@@ -70,12 +72,12 @@ function resolveSelected(ranked, selection, surface) {
  * here — e.g. a soundscape_shift outranking a novel_detection on node_page_hero. A caller
  * rendering one surface wants `selected`; existing callers that read `pulse` are unaffected.
  * @param {string} nodeId
- * @param {Partial<import('./payload.js').Window>} [window]
  * @param {import('./payload.js').PulseSurface} [surface]
  * @returns {Promise<import('./payload.js').PulseOnDemandResult>}
  */
-export async function pulseOnDemand(nodeId, window, surface = DEFAULT_SURFACE) {
-  const resolved = resolveWindow(window, 'on_demand')
+export async function pulseOnDemand(nodeId, surface = DEFAULT_SURFACE) {
+  // Resolved once, so the cache read and the store use the same day.
+  const resolved = resolveWindow(undefined, 'on_demand')
 
   // Read the whole window's stored set once; decide freshness on the top row (6h TTL).
   const cached = await fetchPulsesForWindow(nodeId, resolved)
@@ -83,14 +85,16 @@ export async function pulseOnDemand(nodeId, window, surface = DEFAULT_SURFACE) {
     cached.length > 0 &&
     Date.now() - new Date(cached[0].generated_at).getTime() <= PULSE_ONDEMAND_TTL_MS
 
+  const nothing = () => ({ pulse: null, selection: assignSurfaces([], [surface]), selected: null })
+
   let ranked
   if (fresh) {
     ranked = cached
   } else {
+    const { node } = await nodeCoords(nodeId)
+    if (!node?.is_active) return nothing()
     const scored = await runCore(nodeId, resolved)
-    if (scored.length === 0) {
-      return { pulse: null, selection: assignSurfaces([], [surface]), selected: null }
-    }
+    if (scored.length === 0) return nothing()
     ranked = (await Promise.all(scored.map((p) => storePulse(nodeId, resolved, p))))
       .sort((a, b) => b.score - a.score)
   }
