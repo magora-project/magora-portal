@@ -10,7 +10,6 @@
 
 import { supabase, MIN_CONFIDENCE } from './supabase'
 import { isHiddenSpecies } from './hiddenSpecies'
-import { summarizeGroups } from './inat'
 import { normalizeMetadata, sessionPublishUpdate } from './insightRequests.js'
 
 // Merge species across a session's captures: one entry per common name, keeping
@@ -71,10 +70,10 @@ export async function discardSession(sessionId) {
 }
 
 // Build the /api/insight payload for the WHOLE session: the aggregated community
-// heard across every capture, the outing's place metadata + notes, its centroid,
-// and the surrounding iNat web. Reuses the existing `mobile` branch, which already
-// reads all species as one community — no prompt change needed.
-export function buildSessionInsightPayload({ captures, center, metadata, nearby }) {
+// heard across every capture, the outing's place metadata + notes, and its centroid,
+// from which the server fetches the surrounding iNat web itself. Reuses the existing
+// `mobile` branch, which already reads all species as one community.
+export function buildSessionInsightPayload({ captures, center, metadata }) {
   const species = aggregateSpecies(captures)
     .filter(s => s.confidence >= MIN_CONFIDENCE && !isHiddenSpecies(s.common_name))
   return {
@@ -85,11 +84,5 @@ export function buildSessionInsightPayload({ captures, center, metadata, nearby 
     detected_at: new Date().toISOString(),
     tz_offset: new Date().getTimezoneOffset(),
     ...normalizeMetadata(metadata),
-    nearby: nearby ? {
-      total_species: nearby.total_species,
-      radius_km: nearby.location?.radius_km,
-      groups: summarizeGroups(nearby.groups).map(g => ({ label: g.label, count: g.count })),
-      top: nearby.taxa.slice(0, 20).map(t => ({ common: t.common, name: t.name, iconic: t.iconic })),
-    } : null,
   }
 }

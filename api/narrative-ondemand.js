@@ -1,7 +1,9 @@
 // Narrative Agent v1.1 — on-demand entry point (HTTP). Pulse's first consumer.
 //
-// POST { node_id, window?, surface?, voice? }  (surface default detection_card — the NodePage
-// "Pulse" panel is a single-question container; voice default 'node').
+// POST { node_id, surface?, voice? }  (node_id a UUID; surface default detection_card — the NodePage
+// "Pulse" panel is a single-question container; voice default 'node'). Public: the window is always
+// the current UTC day (a `window` in the body is ignored), and pulseOnDemand generates only for an
+// active node.
 //
 // Flow: pulseOnDemand (check-before-generate, 6h TTL) -> take the pulse ASSIGNED TO THE
 // REQUESTED SURFACE, read straight off the response as `selected` (never re-rank/re-route;
@@ -18,6 +20,8 @@ import { pulseOnDemand } from './_pulse/core.js'
 import { pgFetch, sbRpc } from './_pulse/db.js'
 import { narrate } from './_narrative/narrate.js'
 import { getVoice, DEFAULT_VOICE } from './_narrative/voices.js'
+import { SURFACES, DEFAULT_SURFACE } from './_pulse/payload.js'
+import { isUuid } from './_lib/params.js'
 
 const enc = encodeURIComponent
 
@@ -25,12 +29,17 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' })
 
   const nodeId = req.body?.node_id
-  if (!nodeId) return res.status(400).json({ error: 'node_id required' })
-  const surface = req.body?.surface ?? 'detection_card'
+  if (!isUuid(nodeId)) return res.status(400).json({ error: 'node_id must be a UUID' })
+  const surface = req.body?.surface ?? DEFAULT_SURFACE
+  if (typeof surface !== 'string') return res.status(400).json({ error: 'surface must be a string' })
+  if (!SURFACES.includes(surface)) {
+    return res.status(400).json({ error: `invalid surface '${surface}'; expected one of ${SURFACES.join(', ')}` })
+  }
 
   // Resolve the requested voice up front — unknown / unregistered / 'elder' hard-rejects
   // (no silent fallback to node).
   const voice = req.body?.voice ?? DEFAULT_VOICE
+  if (typeof voice !== 'string') return res.status(400).json({ error: 'voice must be a string' })
   if (!getVoice(voice)) return res.status(400).json({ error: `unknown or unavailable voice: ${voice}` })
 
   try {
@@ -41,7 +50,7 @@ export default async function handler(req, res) {
     // generated_at, which is what the freshness compare below needs. It is null when nothing was
     // routed, and also for a list-cardinality surface (node_report): a narrative voices ONE pulse,
     // so a ranked list has nothing single to render.
-    const { selected } = await pulseOnDemand(nodeId, req.body?.window, surface)
+    const { selected } = await pulseOnDemand(nodeId, surface)
     if (!selected || selected.kind === 'absence') {
       return res.status(200).json({ pulse: null, narrative: null, voice })
     }

@@ -101,9 +101,14 @@ export default async function handler(req, res) {
         await pulseBatch(node.id, { start: w.start, end: w.end }, 'daily', { suppressAlert: true })
       }
 
-      const { report, error, periodKey, cached } = await generateReportForNode(node.id, cadence, ref)
+      const { report, error, periodKey, cached, nodeUnread } = await generateReportForNode(node.id, cadence, ref)
       summary.periodKeys.add(periodKey)
-      if (error) summary.errors += 1
+      // The node was listed a moment ago, so not finding it is a failed read, not a quiet day. The
+      // schedule does not come back to this period, so the digest has to show it.
+      if (nodeUnread) console.warn(`report-cron ${cadence} node ${node.id}: node read failed`)
+      const unsaved = Boolean(report) && !report.saved
+      if (unsaved) console.warn(`report-cron ${cadence} node ${node.id}: report not saved`)
+      if (error || nodeUnread || unsaved) summary.errors += 1
       else if (!report) summary.quiet += 1
       else if (cached) summary.cached += 1
       else summary.generated += 1

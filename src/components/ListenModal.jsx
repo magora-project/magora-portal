@@ -13,6 +13,8 @@ import {
   createSession, publishSession, discardSession, aggregateSpecies, centroid, buildSessionInsightPayload,
 } from '../lib/listenSession'
 import { storeSessionInsight } from '../lib/insightRequests'
+import { postInsight } from '../lib/insightClient'
+import { accessToken } from '../lib/accessToken'
 
 const C = {
   bg: 'var(--c-forest-bg)', card: 'var(--c-forest-card)', border: 'var(--c-forest-border)',
@@ -303,19 +305,12 @@ export default function ListenModal({ onClose }) {
     setInsightBusy(true)
     setInsightError(false)
     try {
-      const res = await fetch('/api/insight', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(buildSessionInsightPayload({
-          captures,
-          center: centroid(captures),
-          metadata: { habitat, canopy, water, disturbance, notes },
-          nearby,
-        })),
-      })
-      if (!res.ok) throw new Error()
-      const data = await res.json()
-      setInsightText(data.insight)
+      const text = await postInsight(buildSessionInsightPayload({
+        captures,
+        center: centroid(captures),
+        metadata: { habitat, canopy, water, disturbance, notes },
+      }), { fetch: window.fetch.bind(window), accessToken: await accessToken(supabase) })
+      setInsightText(text)
     } catch {
       setInsightError(true)
     } finally {
@@ -557,7 +552,7 @@ export default function ListenModal({ onClose }) {
               <Chips label="Disturbance" options={DISTURBANCE} value={disturbance} onPick={setDisturbance} />
               <label style={S.metaLabel}>Notes</label>
               <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={2}
-                placeholder="Anything you noticed about this place…" style={S.textarea} />
+                placeholder="Anything you noticed about this place…" maxLength={1000} style={S.textarea} />
             </div>
 
             {/* Whole-capture ecological insight */}

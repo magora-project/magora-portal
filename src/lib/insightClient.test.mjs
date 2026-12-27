@@ -1,4 +1,4 @@
-// postInsight: the /api/insight request shared by the feed's three insight call sites.
+// postInsight: the /api/insight request shared by the feed's cards and the Listen preview.
 // Run: node src/lib/insightClient.test.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -58,4 +58,55 @@ test('postInsight takes no Supabase client', () => {
   assert.equal(postInsight.length, 2)
   const src = fs.readFileSync(fileURLToPath(new URL('./insightClient.js', import.meta.url)), 'utf8')
   assert.doesNotMatch(src, /supabase/i)
+})
+
+test('postInsight sends the access token it is given, and no header without one', async () => {
+  const cases = [
+    ['t', { 'Content-Type': 'application/json', Authorization: 'Bearer t' }],
+    [null, { 'Content-Type': 'application/json' }],
+  ]
+  for (const [accessToken, headers] of cases) {
+    const body = bodies()[1]
+    const expected = JSON.stringify(body)
+    const f = fakeFetch()
+    await postInsight(body, { fetch: f.fetch, accessToken })
+    const { url, init } = f.calls[0]
+    assert.equal(url, '/api/insight')
+    assert.deepEqual(init.headers, headers)
+    assert.equal(init.body, expected)
+  }
+})
+
+test('the insight requests that can need sign-in pass the session token', () => {
+  // A Windows checkout has CRLF line endings.
+  const read = path => fs.readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8').replace(/\r\n/g, '\n')
+  const withToken = /\{[^{}]*accessToken: await accessToken\(supabase\)[^{}]*\}\)/.source
+
+  const hooks = read('./useEcosystemInsight.js')
+  assert.equal(hooks.match(/postInsight\(/g).length, 2)
+  for (const builder of ['mobileInsightBody\\(m\\)', 'sessionInsightBody\\(s\\)']) {
+    assert.match(hooks, new RegExp(`postInsight\\(${builder}, ${withToken}`))
+  }
+
+  const modal = read('../components/ListenModal.jsx')
+  assert.match(modal, new RegExp(`postInsight\\(buildSessionInsightPayload\\(\\{[\\s\\S]{0,300}?\\}\\), ${withToken}`))
+  assert.doesNotMatch(modal, /fetch\(\s*['"`]\/api\/insight/)
+  // A missing import would only show as the card's error state.
+  for (const [source, dir] of [[hooks, './'], [modal, '../lib/']]) {
+    for (const name of ['postInsight', 'accessToken', 'supabase']) {
+      const file = { postInsight: 'insightClient' }[name] ?? name
+      const imports = source.split('\n').filter(line => line.startsWith('import ') && line.endsWith(`from '${dir}${file}'`))
+      assert.equal(imports.length, 1, `one import from ${dir}${file}`)
+      assert.match(imports[0], new RegExp(`\\b${name}\\b`))
+    }
+  }
+
+  // The server refuses a preview without either field. listenSession.js cannot be imported in Node.
+  const payload = read('./listenSession.js').split('export function buildSessionInsightPayload(')[1]
+  assert.match(payload, /^ {4}mobile: true,$/m)
+  assert.match(payload, /^ {4}detected_at: new Date\(\)\.toISOString\(\),$/m)
+
+  const textareas = modal.match(/<textarea[\s\S]*?\/>/g)
+  assert.equal(textareas.length, 1)
+  assert.match(textareas[0], /maxLength=\{1000\}/)
 })

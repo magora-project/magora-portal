@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "type": "conformance",
+  "slot": "conformance",
+  "input": {
+    "kind": "pr",
+    "identity": "b2eb8a5972f1e5e2450dea17b16c31898e4c8268",
+    "mergeBase": "4048c1e5bbf4b4dda75c06e179dc8c6917a7799b",
+    "head": "a696e86a17a803120e5fa649ca2f05826f3e7f30"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "fail",
+  "findings": [
+    {
+      "id": "conformance--a5da4b0d6a98--1#D40",
+      "severity": "P2",
+      "summary": "D40: The plan requires every 400 rejection before any iNaturalist request, but buildListenPrompt fetches nearby species before checking whether a prompt can be built, so a signed-in preview with coordinates, no recognized species and no nearby results returns 400 after that request.",
+      "file": "api/insight.js",
+      "line": 446
+    },
+    {
+      "id": "conformance--a5da4b0d6a98--1#D41",
+      "severity": "P3",
+      "summary": "D41: Spec §3.3 requires mobile: true and rejects bodies with neither kind nor mobile: true, but the handler accepts any truthy mobile value, allowing strings, arrays and objects into the signed-in preview route.",
+      "file": "api/insight.js",
+      "line": 536,
+      "disposition": {
+        "kind": "fixed",
+        "by": "conformance--b2eb8a5972f1--1"
+      }
+    }
+  ],
+  "supersedes": "conformance--a5da4b0d6a98--1",
+  "conformance": {
+    "tasks": [
+      "T1",
+      "T2",
+      "T3",
+      "T4",
+      "T5",
+      "T6"
+    ],
+    "deviations": [
+      "conformance--a5da4b0d6a98--1#D40"
+    ],
+    "commands": [
+      {
+        "cmd": "node api/_lib/params.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "node api/pulse-ondemand.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "node api/report-ondemand.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "node api/_report/report-v11.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "node api/register-node.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "node api/insight.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "node api/insight-batch.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "node src/lib/accessToken.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "node src/lib/insightClient.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "node src/lib/insightRequests.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run lint:ratchet",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run build",
+        "exit": 0
+      },
+      {
+        "cmd": "node api/regional-species.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "npm test",
+        "exit": 0
+      }
+    ],
+    "plan": {
+      "path": "docs/superpowers/plans/2026-12-26-ondemand-endpoint-bounds.md",
+      "blob": "264d8ca408455f36375d23e28894e2a89abcab7e"
+    }
+  },
+  "createdAt": "2026-12-27T11:10:57.474Z"
+}

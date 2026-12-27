@@ -18,6 +18,7 @@ test('mobileInsightBody carries kind and id', () => {
   const body = mobileInsightBody(m)
   assert.equal(body.kind, 'mobile_detection')
   assert.equal(body.id, 'm1')
+  assert.equal(body.detected_at, 't')
   assert.deepEqual(body.species.map(s => s.common_name), ['Wren'])
   assert.equal('mobile' in body, false)
   assert.equal('detection_id' in body, false)

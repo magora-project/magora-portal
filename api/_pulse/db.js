@@ -29,6 +29,23 @@ export async function pgFetch(path, asArray = false) {
   }
 }
 
+/**
+ * GET rows, or throw when they cannot be read. For a caller to whom "no rows" is a fact it will
+ * publish, where pgFetch's empty array on failure would be a false one.
+ * @returns {Promise<object[]>}
+ */
+export async function pgFetchOrThrow(path) {
+  let rows = null
+  try {
+    const res = await fetch(`${SB_URL()}/rest/v1/${path}`, { headers: authHeaders() })
+    if (res.ok) rows = await res.json()
+  } catch {
+    // Reported below without the thrown message, which can quote a header.
+  }
+  if (!Array.isArray(rows)) throw new Error(`read failed: ${path.split('?')[0]}`)
+  return rows
+}
+
 /** Exact count via PostgREST's count header (HEAD request, no rows transferred). */
 export async function pgCount(path) {
   try {
@@ -99,8 +116,8 @@ export async function findFreshPulse(nodeId, window, ttlMs) {
 
 /**
  * All stored pulses for exactly this (node_id, window, cadence), ranked by score desc.
- * pulseOnDemand runs surface selection over the whole window's ranked set (findFreshPulse
- * only decides freshness on the top row). Read-only; returns [] if none.
+ * pulseOnDemand drops the rows older than its TTL and runs surface selection over the rest.
+ * Read-only; returns [] if none.
  * @returns {Promise<import('./payload.js').PulsePayload[]>}
  */
 export async function fetchPulsesForWindow(nodeId, window) {
