@@ -60,9 +60,10 @@ function resolveSelected(ranked, selection, surface) {
 
 /**
  * Interactive entry point, always for the current UTC day: the caller chooses no window.
- * Cache-first: if the stored pulses for that window are fresh (top generated within
- * PULSE_ONDEMAND_TTL, 6h) reuse them, else generate -> score -> store, but only for an active
- * node. An inactive or unknown node, or a failed node read, gets the nothing-to-say result.
+ * Cache-first: the stored pulses for that window that were generated within PULSE_ONDEMAND_TTL
+ * (6h) are reused, and older rows are ignored. If none is that recent, generate -> score ->
+ * store, but only for an active node. An inactive or unknown node, or a failed node read, gets
+ * the nothing-to-say result.
  * Returns the top pulse (unchanged) plus response-only `selection` scoped to the requested
  * surface (per_surface carries only that key) and `selected`, that surface's routed payload.
  *
@@ -79,17 +80,17 @@ export async function pulseOnDemand(nodeId, surface = DEFAULT_SURFACE) {
   // Resolved once, so the cache read and the store use the same day.
   const resolved = resolveWindow(undefined, 'on_demand')
 
-  // Read the whole window's stored set once; decide freshness on the top row (6h TTL).
-  const cached = await fetchPulsesForWindow(nodeId, resolved)
-  const fresh =
-    cached.length > 0 &&
-    Date.now() - new Date(cached[0].generated_at).getTime() <= PULSE_ONDEMAND_TTL_MS
+  // Read the whole window's stored set once and keep the rows inside the TTL (6h). A regeneration
+  // leaves a row whose candidate has gone as it was, so freshness is judged row by row: such a row
+  // ages out of the set even when it outranks the others.
+  const stored = await fetchPulsesForWindow(nodeId, resolved)
+  const recent = stored.filter((p) => Date.now() - new Date(p.generated_at).getTime() <= PULSE_ONDEMAND_TTL_MS)
 
   const nothing = () => ({ pulse: null, selection: assignSurfaces([], [surface]), selected: null })
 
   let ranked
-  if (fresh) {
-    ranked = cached
+  if (recent.length > 0) {
+    ranked = recent
   } else {
     const { node } = await nodeCoords(nodeId)
     if (!node?.is_active) return nothing()

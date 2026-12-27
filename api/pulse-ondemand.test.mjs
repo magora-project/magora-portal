@@ -94,6 +94,8 @@ const pulseReads = calls => calls.filter(c => c.path?.startsWith('pulses?'))
 const upserts = calls => calls.filter(c => c.path === 'rpc/upsert_pulse')
 const rpcCalls = calls => calls.filter(c => c.path?.startsWith('rpc/'))
 const outside = calls => calls.filter(c => !c.url.startsWith(SB))
+// The read that generation builds its candidates from (the HEAD counts also read detections).
+const windowReads = calls => calls.filter(c => c.path?.includes('&select=species_name,confidence,detected_at'))
 
 function assertWindow(calls, window) {
   assert.ok(pulseReads(calls).length > 0, 'the window was read')
@@ -102,6 +104,11 @@ function assertWindow(calls, window) {
     assert.equal(q.get('window_start'), `eq.${window.start}`)
     assert.equal(q.get('window_end'), `eq.${window.end}`)
     assert.equal(q.get('cadence'), `eq.${window.cadence}`)
+  }
+  assert.ok(windowReads(calls).length > 0, 'candidates were generated')
+  for (const { path } of windowReads(calls)) {
+    const q = new URLSearchParams(path.slice(path.indexOf('?') + 1))
+    assert.deepEqual(q.getAll('detected_at'), [`gte.${window.start}`, `lt.${window.end}`])
   }
   assert.ok(upserts(calls).length > 0, 'at least one pulse was stored')
   for (const { body } of upserts(calls)) {
@@ -183,6 +190,65 @@ test('a fresh cached pulse is served for an inactive node', () => {
     assert.deepEqual(rpcCalls(calls).map(c => c.path), [])
   })
 })
+
+// Values that are not strings. { toString: 1 } throws if anything turns it into text.
+const NOT_STRINGS = [['an object', { toString: 1 }], ['a number', 7], ['an array', ['node']]]
+const FIELDS = [
+  ['pulse', pulseHandler, 'surface'],
+  ['narrative', narrativeHandler, 'surface'],
+  ['narrative', narrativeHandler, 'voice'],
+]
+
+for (const [name, handler, field] of FIELDS) {
+  for (const [label, bad] of NOT_STRINGS) {
+    test(`${name}: ${field} as ${label} is 400 with no fetch`, () =>
+      withFetch(routesFor([NODE]), async calls => {
+        const res = await post(handler, { node_id: ID, [field]: bad })
+        assert.equal(res.statusCode, 400, JSON.stringify(res.payload))
+        assert.deepEqual(res.payload, { error: `${field} must be a string` })
+        assert.deepEqual(calls.map(c => c.url), [])
+      }))
+  }
+}
+
+// A stored row of today's window, generated `hoursAgo` hours before NOW.
+const storedRow = (id, score, hoursAgo) => ({
+  id, node_id: ID, kind: 'novel_detection', window_start: TODAY.start, window_end: TODAY.end,
+  cadence: TODAY.cadence, generated_at: new Date(Date.parse(NOW) - hoursAgo * 3600000).toISOString(),
+  score, components: {}, weights_version: 'v1', subject: { species: ['American Robin'] },
+  evidence: {}, posted_to_feed: false,
+})
+
+// 'leftover' outranks 'current' but no regeneration has refreshed it for longer than the 6h TTL.
+const withLeftover = [
+  ['pulses?', [storedRow('leftover', 0.9, 7), storedRow('current', 0.4, 1)]],
+  ['pulse_narratives?pulse_id=eq.current&', [{ narrative: 'Stored.', voice: 'node', narrated_at: '2026-12-26T11:30:00Z' }]],
+  ...routesFor([NODE]),
+]
+
+for (const [name, handler] of HANDLERS) {
+  test(`${name}: a leftover row older than the TTL is neither served nor a reason to regenerate`, () =>
+    withFetch(withLeftover, async calls => {
+      const res = await post(handler, { node_id: ID })
+      assert.equal(res.statusCode, 200, JSON.stringify(res.payload))
+      assert.deepEqual(rpcCalls(calls).map(c => c.path), [])
+      assert.deepEqual(outside(calls).map(c => c.url), [], 'no model or iNaturalist call')
+      assert.equal(res.payload.pulse.pulse_id, 'current')
+      if (name === 'pulse') assert.equal(res.payload.selected.pulse_id, 'current')
+      else assert.deepEqual(res.payload.narrative, { text: 'Stored.', voice: 'node' })
+    }))
+
+  test(`${name}: rows all older than the TTL are regenerated`, () =>
+    withFetch([
+      ['pulses?', [storedRow('leftover', 0.9, 8), storedRow('current', 0.4, 7)]],
+      ...routesFor([NODE]),
+    ], async calls => {
+      const res = await post(handler, { node_id: ID })
+      assert.equal(res.statusCode, 200, JSON.stringify(res.payload))
+      assert.ok(upserts(calls).length > 0, 'the window was regenerated')
+      assert.ok(!['leftover', 'current'].includes(res.payload.pulse.pulse_id), res.payload.pulse.pulse_id)
+    }))
+}
 
 test('pulseBatch keeps its window', () =>
   withFetch(routesFor([NODE]), async calls => {

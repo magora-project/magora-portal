@@ -99,8 +99,8 @@ export async function findFreshPulse(nodeId, window, ttlMs) {
 
 /**
  * All stored pulses for exactly this (node_id, window, cadence), ranked by score desc.
- * pulseOnDemand runs surface selection over the whole window's ranked set (findFreshPulse
- * only decides freshness on the top row). Read-only; returns [] if none.
+ * pulseOnDemand drops the rows older than its TTL and runs surface selection over the rest.
+ * Read-only; returns [] if none.
  * @returns {Promise<import('./payload.js').PulsePayload[]>}
  */
 export async function fetchPulsesForWindow(nodeId, window) {

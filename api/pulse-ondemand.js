@@ -22,6 +22,7 @@ export default async function handler(req, res) {
   if (!isUuid(nodeId)) return res.status(400).json({ error: 'node_id must be a UUID' })
 
   const surface = req.body?.surface ?? DEFAULT_SURFACE
+  if (typeof surface !== 'string') return res.status(400).json({ error: 'surface must be a string' })
   if (!SURFACES.includes(surface)) {
     return res.status(400).json({ error: `invalid surface '${surface}'; expected one of ${SURFACES.join(', ')}` })
   }

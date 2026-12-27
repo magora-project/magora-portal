@@ -31,6 +31,7 @@ export default async function handler(req, res) {
   const nodeId = req.body?.node_id
   if (!isUuid(nodeId)) return res.status(400).json({ error: 'node_id must be a UUID' })
   const surface = req.body?.surface ?? DEFAULT_SURFACE
+  if (typeof surface !== 'string') return res.status(400).json({ error: 'surface must be a string' })
   if (!SURFACES.includes(surface)) {
     return res.status(400).json({ error: `invalid surface '${surface}'; expected one of ${SURFACES.join(', ')}` })
   }
@@ -38,6 +39,7 @@ export default async function handler(req, res) {
   // Resolve the requested voice up front — unknown / unregistered / 'elder' hard-rejects
   // (no silent fallback to node).
   const voice = req.body?.voice ?? DEFAULT_VOICE
+  if (typeof voice !== 'string') return res.status(400).json({ error: 'voice must be a string' })
   if (!getVoice(voice)) return res.status(400).json({ error: `unknown or unavailable voice: ${voice}` })
 
   try {

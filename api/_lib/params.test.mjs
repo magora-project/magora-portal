@@ -44,3 +44,20 @@ test('parseCoord returns null for anything else', () => {
     assert.equal(parseCoord(bad, 90), null, JSON.stringify(bad))
   }
 })
+
+// The patterns coerce what they test, so only the string check keeps these out.
+for (const [cadence, label, bad] of [
+  ['annual', 'the number 2026', 2026],
+  ['annual', "['2026']", ['2026']],
+  ['seasonal', "['2026-winter']", ['2026-winter']],
+]) {
+  test(`isReportDate refuses ${label} for ${cadence}`, () => {
+    assert.equal(isReportDate(cadence, bad), false)
+  })
+}
+
+for (const [value, limit] of [['-90.01', 90], ['-181', 180]]) {
+  test(`parseCoord refuses ${value} below -${limit}`, () => {
+    assert.equal(parseCoord(value, limit), null)
+  })
+}
