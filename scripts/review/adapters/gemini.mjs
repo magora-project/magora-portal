@@ -36,8 +36,8 @@ const unavailable = (reason) => ({ error: `No Gemini key for the Magora Project 
 // The key goes into a request header: refuse whitespace, control characters and anything outside latin-1.
 // Carries the length only.
 const checkKey = (value) => {
-  if (PY_SPACE.test(value)) return unavailable(`the key contains internal whitespace, probably pasted with a line break (length=${value.length})`)
-  const codes = [...value].map((ch) => ch.codePointAt(0))
+  const codes = [...value].map((ch) => ch.codePointAt(0)) // code points, as Python's len() counts
+  if (PY_SPACE.test(value)) return unavailable(`the key contains internal whitespace, probably pasted with a line break (length=${codes.length})`)
   if (codes.some((c) => c < 0x20 || c === 0x7f)) return unavailable(`the key contains a control character (length=${codes.length})`)
   if (codes.some((c) => c > 0xff)) return unavailable(`the key contains characters that cannot be sent in an HTTP header (length=${codes.length})`)
   return { key: value }

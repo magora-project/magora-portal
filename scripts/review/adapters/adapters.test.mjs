@@ -224,6 +224,8 @@ ok('gemini: a missing key fails before any request', noKey.exitCode !== 0 && /GE
   ok('gemini loadKey: stdin closed, 10 s timeout', c0.opts.stdio[0] === 'ignore' && c0.opts.timeout === 10_000)
   ok('gemini loadKey: the keychain wins over GEMINI_API_KEY', good.r.key !== ENVKEY)
 
+  // Everything that must stay withheld, including the hex `-g` prints for an encoded value (SENT..., tab and newline).
+  const leaks = (s) => ['k-abc', 'SECRET-STDERR', 'SECRET-ATTR', ENVKEY, 'SENT'].some((v) => s.includes(v)) || /53454e54|090a/i.test(s)
   const refusals = {
     'status 44': [{ status: 44 }, /security exited 44/],
     'ETIMEDOUT': [{ error: { code: 'ETIMEDOUT' }, status: null }, /timed out/],
@@ -249,6 +251,8 @@ ok('gemini: a missing key fails before any request', noKey.exitCode !== 0 && /GE
     'trailing space, not stripped': [{ value: 'abc ' }, /internal whitespace.*length=4/],
     'U+0001': [{ stderr: quoted('SENT\u0001SENT') }, /control character.*length=9/],
     'U+007F, quoted': [{ stderr: quoted('SENT\u007fSENT') }, /control character.*length=9/],
+    'U+0001 after an astral character (length in code points)': [{ stderr: quoted('\u{1F600}\u0001') }, /control character.*length=2\)/],
+    'a space after an astral character (length in code points)': [{ stderr: quoted('\u{1F600} ') }, /internal whitespace.*length=2\)/],
     'NUL': [{ stderr: quoted('SENT\u0000SENT') }, /control character.*length=9/],
   }
   // The same twelve values as UNEXPECTED in test_gemini_review.py.
@@ -262,7 +266,7 @@ ok('gemini: a missing key fails before any request', noKey.exitCode !== 0 && /GE
   for (const t of unexpected) refusals[`unexpected output ${JSON.stringify(t)}`] = [{ stderr: Buffer.from(t) }, /unexpected output/]
   for (const [name, [o, cause]] of Object.entries(refusals)) {
     const { r } = kc(o)
-    const bad = ['k-abc', 'SECRET-STDERR', 'SECRET-ATTR', ENVKEY, 'SENT'].some((v) => (r.error ?? '').includes(v))
+    const bad = leaks(r.error ?? '')
     ok(`gemini loadKey: keychain ${name} refuses with its own cause, no env fallback, nothing withheld leaks`, r.key === undefined && typeof r.error === 'string' && /gemini-magora/.test(r.error) && cause.test(r.error) && !bad)
   }
   ok('gemini loadKey: a refusal ends "Nothing was sent. Value withheld."', kc({ status: 44 }).r.error.endsWith('Nothing was sent. Value withheld.'))
@@ -309,7 +313,7 @@ ok('gemini: a missing key fails before any request', noKey.exitCode !== 0 && /GE
     const w1 = await capture(() => { kc(o) })
     ok(`gemini loadKey: writes nothing to stdout, stderr or the console (${name})`, w1 === '')
     const w2 = await capture(async () => { ran = await gemini.run({ prompt: 'p', timeoutMs: 1000, env: { GEMINI_BILLING_SECURITY_BIN: SEAM, GEMINI_API_KEY: ENVKEY }, fetchImpl: fetchWith(streamStop), spawnSyncImpl: fakeSpawn(o), lstatImpl: lstatFinds(SEAM) }) })
-    ok(`gemini run: writes nothing and returns neither the value nor SECRET-STDERR (${name})`, w2 === '' && !['k-abc', 'SECRET-STDERR', 'SECRET-ATTR', 'SENT', ENVKEY].some((v) => `${ran.stdout}${ran.stderr}`.includes(v)))
+    ok(`gemini run: writes nothing and returns neither the value nor SECRET-STDERR (${name})`, w2 === '' && !leaks(`${ran.stdout}${ran.stderr}`))
   }
 
   // seam precedence: env, then process.env, then /usr/bin/security
