@@ -3,12 +3,42 @@
   "pr": 155,
   "slots": [
     {
+      "bot": "coderabbit",
+      "status": "substituted",
+      "by": "substitute-coderabbit--aae8acc5aec6--1"
+    },
+    {
       "bot": "codex",
       "status": "covered",
-      "by": "codex-comment:8127515374@df20b2f5f83d"
+      "by": "codex-comment:8127515374@a75e70007bcd"
+    },
+    {
+      "bot": "gemini",
+      "status": "covered",
+      "by": "gemini-comment:8128092673"
     }
   ],
-  "findings": [],
+  "findings": [
+    {
+      "id": "thread:PRRT_kwDOSsky087JXYyr",
+      "source": "codex",
+      "severity": "P1",
+      "disposition": {
+        "kind": "fixed",
+        "commit": "137caca1079de790840a9098b3f3a5d8bd166b3f"
+      }
+    },
+    {
+      "id": "gemini:8128092673:1",
+      "source": "gemini",
+      "severity": "P1",
+      "disposition": {
+        "kind": "pre-existing",
+        "reason": "On main (e7a32fe) the same read sets following with no cancel, so a read pending when a toggle finishes overwrites it under the same conditions. This PR narrows the window: a new user or profile object now cancels the earlier read.",
+        "issue": "https://github.com/magora-project/magora-portal/issues/151"
+      }
+    }
+  ],
   "reclassified": [],
-  "writtenAt": "2026-12-27T18:35:09.668Z"
+  "writtenAt": "2026-12-27T19:36:14.526Z"
 }
