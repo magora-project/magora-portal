@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "type": "conformance",
+  "slot": "conformance",
+  "input": {
+    "kind": "pr",
+    "identity": "bb704cfc25bbe14c0df27d4b366791059571972c",
+    "mergeBase": "aa1cddb1031c1ac00735951ed6da55c64ba0fc2c",
+    "head": "95c4f0cb864917148c27138b638db0ae0b64dd39"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [
+    {
+      "id": "conformance--2358040c5be2--1#D6",
+      "severity": "P3",
+      "summary": "D6: T2 names only storage-backup.md for runbook changes, but the diff also corrects marker-failure guidance in restore.md; this is a harmless scope expansion.",
+      "file": "docs/runbooks/restore.md",
+      "line": 415,
+      "disposition": {
+        "kind": "justified-deviation",
+        "reason": "see Deviations"
+      }
+    },
+    {
+      "id": "conformance--2358040c5be2--1#D7",
+      "severity": "P3",
+      "summary": "D7: T2 specifies controlling existing-marker behavior through STUB_MARKER_TODAY, but the test instead uses a markerToday argument to seed marker files; coverage is equivalent, but the planned interface differs.",
+      "file": "scripts/ci/storage-backup.test.mjs",
+      "line": 61,
+      "disposition": {
+        "kind": "justified-deviation",
+        "reason": "see Deviations"
+      }
+    },
+    {
+      "id": "conformance--2358040c5be2--1#D8",
+      "severity": "P3",
+      "summary": "D8: The spec relies on per-bucket checks and MD5 refusals to safeguard copies after disabling HEAD, but the stub always supplies successful checks and matching MD5s, leaving check-failure, missing-MD5 and mismatched-MD5 safeguards without refusal tests.",
+      "file": "scripts/ci/storage-backup.test.mjs",
+      "line": 48,
+      "disposition": {
+        "kind": "fixed",
+        "by": "conformance--bb704cfc25bb--1"
+      }
+    }
+  ],
+  "supersedes": "conformance--bb704cfc25bb--2",
+  "conformance": {
+    "tasks": [
+      "T1",
+      "T2"
+    ],
+    "deviations": [
+      "conformance--2358040c5be2--1#D6",
+      "conformance--2358040c5be2--1#D7"
+    ],
+    "commands": [
+      {
+        "cmd": "node scripts/ci/storage-backup.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "npm test",
+        "exit": 0
+      }
+    ],
+    "plan": {
+      "path": "docs/superpowers/plans/2026-12-27-storage-backup-marker.md",
+      "blob": "3d7d2bfe1fe8f38b9581a94cd38591837bf40a06"
+    }
+  },
+  "createdAt": "2026-12-27T20:45:18.398Z"
+}

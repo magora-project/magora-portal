@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "type": "plan",
+  "slot": "plan",
+  "input": {
+    "kind": "blob",
+    "identity": "3d7d2bfe1fe8f38b9581a94cd38591837bf40a06",
+    "path": "docs/superpowers/plans/2026-12-27-storage-backup-marker.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [],
+  "supersedes": null,
+  "rev": "aa1cddb1031c1ac00735951ed6da55c64ba0fc2c",
+  "tasks": [
+    "T1",
+    "T2",
+    "T3"
+  ],
+  "createdAt": "2026-12-27T20:05:42.644Z"
+}
