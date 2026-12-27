@@ -17,7 +17,6 @@ export function nodeInsightRequest(d, node) {
     kind:            'node_detection',
     id:              d.id,
     detection_id:    d.id,
-    // The common name, so the server's species lookup (by common_name) matches a raw_label-only row.
     species_name:    speciesKey(d) || d.raw_label,
     scientific_name: d.raw_label?.split('_')[1] || '',
     confidence:      d.confidence,
