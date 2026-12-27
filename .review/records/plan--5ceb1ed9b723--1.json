@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "type": "plan",
+  "slot": "plan",
+  "input": {
+    "kind": "blob",
+    "identity": "5ceb1ed9b7233b94eb5bf65a10a5884b0a8628b7",
+    "path": "docs/superpowers/plans/2026-12-27-profile-avatar-patch.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [],
+  "supersedes": null,
+  "rev": "c649e07020c81ad648d90e676b0c741caa850e88",
+  "tasks": [
+    "T1"
+  ],
+  "createdAt": "2026-12-27T22:29:04.842Z"
+}
