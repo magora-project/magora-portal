@@ -114,7 +114,8 @@
   - Order: an owner who is a node, owns a hidden node and is over both limits gets `node_identity`; without the first, `account_hidden_node`; without the second, `account_limit`.
   - `register_node` with an auth user present returns `null` and stores every field: owner, name, hardware, `st_x` = lon, `st_y` = lat, elevation, unit, habitat, whitelist, `is_active = true`. A JSON `null` or SQL null whitelist is stored as SQL null. Over the limit it returns the code and inserts nothing.
   - `register_node` raises and inserts nothing when `p_owner_id` is null, and when no `auth.users` row has `p_node_id`.
-  - `cancel_node_registration` deletes a row created now, leaves one created 61 minutes ago, and succeeds for an unknown id.
+  - `provision-node`'s cleanup order: after `register_node` returns `null`, delete the auth user, assert the `nodes` row is still there, then call `cancel_node_registration`; the row is gone. A late `register_node` for the same id then raises and inserts nothing.
+  - `cancel_node_registration`, called with the auth user already deleted, leaves a row created 61 minutes ago and succeeds for an unknown id.
   - `anon` and `authenticated` cannot execute any of the three.
   - Rollback also drops all three.
 - [ ] **Step 2: Run it.** Expected: FAIL, `node_registration_refusal` does not exist.
@@ -135,7 +136,7 @@
 **Interfaces:**
 - Consumes: Task 1 and 2's functions.
 
-- [ ] **Step 1: Write the script.** On its own stack, apply every migration before `20261228_node_registration_guardrails.sql`. Seed 20 nodes and 500,000 detections over 60 days with the table's user triggers disabled and `range_status = 'plausible'`, then `analyze`. Measure as `anon` with `EXPLAIN (ANALYZE, VERBOSE, FORMAT JSON)` (without `VERBOSE` the plan omits the expressions Step 2 looks for): one warm-up, then the median of 15 runs, for the SQL equivalents of:
+- [ ] **Step 1: Write the script.** On its own stack, apply every migration before `20261228_node_registration_guardrails.sql`. Seed 20 nodes, 500,000 detections and 200,000 `aci_logs` rows, spread evenly over the nodes and over the last 60 days, with the user triggers on `detections` disabled, `range_status = 'plausible'` and confidence 0.9, then `analyze`. The node-page reads use a node that Step 1 does not hide later, so every measured query returns rows both times; assert that it does. Measure as `anon` with `EXPLAIN (ANALYZE, VERBOSE, FORMAT JSON)` (without `VERBOSE` the plan omits the expressions Step 2 looks for): one warm-up, then the median of 15 runs, for the SQL equivalents of:
   - the feed query and the map's `nodes` query in `mapSections.js` `todayQueries`;
   - the node page's detections and `aci_logs` reads in `NodePage.jsx`.
 
