@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import AuthModal from '../components/AuthModal'
 import HandlePrompt from '../components/HandlePrompt'
@@ -49,6 +49,11 @@ export function AuthProvider({ children }) {
 
   const userId = user?.id ?? null
   const listener = ownedValue(listenerState, userId, null)
+  // The last committed user, for a prompt request that finishes after an account change.
+  const userIdRef = useRef(null)
+  useLayoutEffect(() => {
+    userIdRef.current = userId
+  }, [userId])
 
   const value = {
     user,
@@ -59,8 +64,10 @@ export function AuthProvider({ children }) {
     refreshListener: listenerLoader.refresh,
     // Called at a natural moment (right after a Listen is posted) to nudge a
     // handle-less Listener to claim one for their journal — no-op if they already
-    // have one, so callers don't have to check.
-    promptHandleClaim: () => setHandlePromptFor(userId),
+    // have one, so callers don't have to check. Also a no-op once another user is current.
+    promptHandleClaim: () => {
+      if (userIdRef.current === userId) setHandlePromptFor(userId)
+    },
   }
 
   // A null listener alone can mean the profile is still loading, so also require that a read for
@@ -68,11 +75,14 @@ export function AuthProvider({ children }) {
   const showHandlePrompt = userId !== null && handlePromptFor === userId
     && listenerState?.owner === userId && !listener?.handle
 
+  // Clears only this user's prompt: a claim can finish, and dismiss, after an account change.
+  const dismissHandlePrompt = () => setHandlePromptFor(current => (current === userId ? null : current))
+
   return (
     <AuthContext.Provider value={value}>
       {children}
       {signInOpen && <AuthModal onClose={() => setSignInOpen(false)} />}
-      {showHandlePrompt && <HandlePrompt onDismiss={() => setHandlePromptFor(null)} />}
+      {showHandlePrompt && <HandlePrompt onDismiss={dismissHandlePrompt} />}
     </AuthContext.Provider>
   )
 }

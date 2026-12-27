@@ -86,11 +86,13 @@ whose read is cancelled, so a form that awaits it cannot stay busy.
   the same user signing in again would see, and could edit and save, the profile from before the sign-out.
 - The context's `refreshListener` is `loader.refresh`.
 - `handlePromptOpen` becomes `handlePromptFor`, a user id or null. `promptHandleClaim` sets it to the
-  `user?.id ?? null` of the render it came from, so a call that finishes after a switch does not prompt the
-  new user. The prompt shows when `user` exists, `handlePromptFor === user.id`, the listener state's
+  `user?.id ?? null` of the render it came from, and only if that user is still current, so a call that
+  finishes after a switch neither prompts the new user nor closes a prompt the new user has open. The
+  current user is the last committed one, held in a ref set by `useLayoutEffect`. The prompt shows when `user` exists, `handlePromptFor === user.id`, the listener state's
   `owner` is `user.id` (a read for this user has been applied) and `listener` has no handle. Today it also
-  shows while the first read is pending. Sign-out and dismissal set `handlePromptFor` to null, as they set
-  `handlePromptOpen` to false today.
+  shows while the first read is pending. Sign-out sets `handlePromptFor` to null, as it sets
+  `handlePromptOpen` to false today. Dismissal does too, but only while it still holds the user the prompt
+  was shown to: a claim that finishes after a switch also dismisses.
 
 ### 4.3 Navbars
 

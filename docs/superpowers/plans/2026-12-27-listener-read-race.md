@@ -91,8 +91,9 @@ The three `compare.mjs` commands run in this order and need the base from Step 1
   - the `getSession()` handler and the `onAuthStateChange` callback each call `listenerLoader.setUser(authUser?.id ?? null)` right after `setUser(authUser)`; when there is no user, the callback also calls `setListenerState(null)` and still closes the handle prompt; `setLoading(false)` stays where it is;
   - the effect's cleanup unsubscribes and calls `listenerLoader.setUser(null)`; its dependencies are `[listenerLoader]`;
   - in render, `const userId = user?.id ?? null` and `const listener = ownedValue(listenerState, userId, null)`;
-  - in the context value, `refreshListener: listenerLoader.refresh` and `promptHandleClaim: () => setHandlePromptFor(userId)`;
-  - `const [handlePromptFor, setHandlePromptFor] = useState(null)` replaces `handlePromptOpen`; sign-out and `onDismiss` set it to null;
+  - in the context value, `refreshListener: listenerLoader.refresh`, and `promptHandleClaim` calls `setHandlePromptFor(userId)` only if `userIdRef.current === userId`;
+  - `userIdRef = useRef(null)`, set to `userId` in a `useLayoutEffect` on `[userId]`;
+  - `const [handlePromptFor, setHandlePromptFor] = useState(null)` replaces `handlePromptOpen`; sign-out sets it to null, and `onDismiss` sets it to null only if it still equals the `userId` of the render it came from;
   - `const showHandlePrompt = userId !== null && handlePromptFor === userId && listenerState?.owner === userId && !listener?.handle`, with a comment that a null `listener` alone can mean the profile is still loading.
 - [ ] **Step 3: Implement** spec §4.3: add `key={user.id}` to `<AccountMenu>` in `Navbar.jsx` and `NavbarV4.jsx`, each with a one-line comment that a new user closes the menu and the profile editor, whose form holds the old user's profile.
 - [ ] **Step 4: Run** `npm test`, `npm run lint:ratchet` and `npm run build`. Expected: all exit 0.
