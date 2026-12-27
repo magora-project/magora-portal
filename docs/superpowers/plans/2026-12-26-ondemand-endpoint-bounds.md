@@ -88,6 +88,7 @@
 **Interfaces:**
 - Consumes: `isUuid`, `isReportDate` from Task 1.
 - Produces, in `api/_report/payload.js`: `resolveReportWindow(cadence, dateOrKey, lat) -> { start, end, cadence, period_key }`, dispatching to the three existing resolvers; `resolvePeriodKey` returns its `period_key`.
+- Produces, in the same file: `buildReport(nodeId, cadence, dateOrKey, window)`, passing `window` to `buildDailyReport(nodeId, date, window)`, `buildSeasonalReport(nodeId, dateOrKey, window)` and `buildAnnualReport(nodeId, dateOrKey, window)`. A builder given a `window` uses it and resolves nothing, so the payload always covers the period whose end decides freshness and saving. Without one it resolves as today.
 - Produces, in `api/_report/generate.js`:
   - `REPORT_PARTIAL_TTL_MS = 6 * 60 * 60 * 1000`, `REPORT_SAVE_MARGIN_MS = 5 * 60 * 1000`.
   - `isReportCurrent(row, windowEnd, now) -> boolean`: the first two freshness rules of spec §3.2, plus the existing narrative and `narrated_at >= generated_at` conditions. `windowEnd` is an ISO string, `now` is milliseconds.
@@ -107,10 +108,11 @@
   - `an inactive node's partial row is still served`: past the end, `is_active: false`; the row is returned, no Anthropic call.
   - `an unknown or unreadable node authors nothing`: no row, `nodes?` answering `[]` and then 500; `report: null`, no Anthropic call.
   - `a build that crosses the end is returned but not saved`: clock 23:50 at the start, moved to 00:01 by the Anthropic stub; 200 with the text, no `rpc/` call.
+  - `one window per report` (seasonal, not daily): a node at latitude -40, `date: '2027-winter'`, clock 2027-07-01, no cached row; the first `nodes?` read succeeds and every later one answers 500. The report is generated, because the `is_active` check reuses the first read. The saved `p_payload.window` runs from `2027-06-01T00:00:00.000Z` to `2027-09-01T00:00:00.000Z`, and `p_period_key` is `2027-winter`.
   - `a failed rebuild leaves the row alone`: an old partial row and an Anthropic 500; 502, no `rpc/` call.
   - `bad input is 400 with no fetch`: `node_id: 'n1'`; `date` of `'2026-02-30'`, `'+002026-12-26'`, `20261226`, `['2026-12-26']`; `date: '2026-winter'` with `cadence: 'daily'`.
 - [ ] **Step 3: Run it.** Expected: FAIL. The pure cases fail on missing exports; import with a namespace import so the handler cases still run, and record which of them fail on the old code.
-- [ ] **Step 4: Implement** the exports above, then `generateReportForNode`: resolve the window once; serve the row if `isReportCurrent`; otherwise read the node (reusing the seasonal read), and when `!node?.is_active` serve the row if it has a fresh narrative by the old test, else return `report: null`; note `startedAt` before `buildReport`; call `sbRpcService` only when `maySaveReport`. Validate in the handler. Update the comments above the cache check and the `is_active` check, and the file header's definition of "fresh", to match.
+- [ ] **Step 4: Implement** the exports above, then `generateReportForNode`: resolve the window once; serve the row if `isReportCurrent`; otherwise read the node (reusing the seasonal read), and when `!node?.is_active` serve the row if it has a fresh narrative by the old test, else return `report: null`; note `startedAt` before `buildReport`, and pass it the resolved window; call `sbRpcService` only when `maySaveReport`. Validate in the handler. Update the comments above the cache check and the `is_active` check, and the file header's definition of "fresh", to match.
 - [ ] **Step 5: Run both commands.** Expected: PASS.
 - [ ] **Step 6: Commit** (`fix(report): rebuild partial reports instead of freezing them`).
 
@@ -227,4 +229,5 @@
 - [ ] **Step 3:** Load a node page and a public Listen card, and one signed-in Listen preview. Expected: each shows its text or its quiet state, not an error.
 - [ ] **Step 4:** Read the next daily `[report ops]` digest. Expected: 0 errors, and any report generated early the day before is counted as generated, not cached.
 - [ ] **Step 5:** David or Noah adds the firewall rule in the Vercel dashboard exactly as in spec §3.5, in log mode. After 3 days, read the log, raise the limit if a real visitor would have been blocked, and enforce.
-- [ ] **Step 6:** David updates advisory entries P9, P10, P11, P13 and P14.
+- [ ] **Step 6:** Field-app handoff (spec §6). The field-app session was told of the change on 2026-12-26. When this PR merges, send it the merge commit, so that it updates `docs/api-contract.md` §6 in `magora-field-app` in that repo's own PR: the `Authorization` header for unposted Listens, the 401, 404 and 503 responses, the 400 for a missing timestamp, the ignored `nearby`, and the 1,000-character notes cap. Owner: the field-app session, with David's approval there. Done when that PR's link is recorded on this one.
+- [ ] **Step 7:** David updates advisory entries P9, P10, P11, P13 and P14.

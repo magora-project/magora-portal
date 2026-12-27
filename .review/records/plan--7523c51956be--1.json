@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "type": "plan",
+  "slot": "plan",
+  "input": {
+    "kind": "blob",
+    "identity": "7523c51956be198c837e7642af6634430c9c45be",
+    "path": "docs/superpowers/plans/2026-12-26-ondemand-endpoint-bounds.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "fail",
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "P2",
+      "summary": "Task 2 resolves a window for freshness and saving but leaves buildReport resolving it again, including another latitude read for seasonal reports, so a transient failed read on a southern node can make the payload cover a different period from the window governing its finality; thread the resolved window into the builder.",
+      "file": "docs/superpowers/plans/2026-12-26-ondemand-endpoint-bounds.md",
+      "line": 113
+    },
+    {
+      "id": "F2",
+      "severity": "P2",
+      "summary": "The rollout tasks omit spec §6's field-app handoff and contract update for authenticated previews, 401/404/503 responses and ignored nearby input, leaving that promised integration work without an executable task or owner.",
+      "file": "docs/superpowers/plans/2026-12-26-ondemand-endpoint-bounds.md",
+      "line": 223
+    }
+  ],
+  "supersedes": null,
+  "rev": "4048c1e5bbf4b4dda75c06e179dc8c6917a7799b",
+  "tasks": [
+    "T1",
+    "T2",
+    "T3",
+    "T4",
+    "T5",
+    "T6",
+    "T7"
+  ],
+  "createdAt": "2026-12-27T05:39:53.101Z"
+}
