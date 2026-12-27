@@ -21,6 +21,14 @@ export function cadenceForPeriodKey(key) {
   return null
 }
 
+// The state for a report the endpoint returned. An unsaved one has no period key: its public page would
+// show an older report, or none, so the node page offers no link to it.
+export function reportState(report) {
+  if (!report?.narrative) return { status: 'empty' }
+  const periodKey = report.saved ? report.payload?.period_key : null
+  return { status: 'ready', text: report.narrative, payload: report.payload, periodKey }
+}
+
 export function useNodeReport(nodeId) {
   const [state, setState] = useState({ status: 'idle' }) // idle | loading | ready | empty | error
   const [cadence, setCadence] = useState('daily')
@@ -37,8 +45,7 @@ export function useNodeReport(nodeId) {
       })
       if (!res.ok) { setState({ status: 'error' }); return }
       const data = await res.json()
-      if (!data.report?.narrative) { setState({ status: 'empty' }); return }
-      setState({ status: 'ready', text: data.report.narrative, payload: data.report.payload, periodKey: data.report.payload?.period_key })
+      setState(reportState(data.report))
     } catch {
       setState({ status: 'error' })
     }

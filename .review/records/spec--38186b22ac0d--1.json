@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "type": "spec",
+  "slot": "spec",
+  "input": {
+    "kind": "blob",
+    "identity": "38186b22ac0d8d7e024f684edb96cf4b1b2d2af2",
+    "path": "docs/superpowers/specs/2026-12-27-listener-read-race-design.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [],
+  "supersedes": "spec--e85856932876--1",
+  "createdAt": "2026-12-27T20:34:35.398Z"
+}

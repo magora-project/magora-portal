@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "type": "substitute",
+  "slot": "substitute:coderabbit",
+  "input": {
+    "kind": "pr",
+    "identity": "f2df546959e1e58ad1f3fbb3cccfbccf154151cc",
+    "mergeBase": "aa1cddb1031c1ac00735951ed6da55c64ba0fc2c",
+    "head": "2bd2f2954fdb8a5731b53e6598bce609abba4129"
+  },
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "opus"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [],
+  "supersedes": null,
+  "createdAt": "2026-12-27T21:00:02.952Z"
+}

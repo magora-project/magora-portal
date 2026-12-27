@@ -1,3 +1,5 @@
+import { verifyCaller } from './_lib/caller.js'
+import { isUuid } from './_lib/params.js'
 import { sanitizeListenRow } from './_insight/vocabulary.mjs'
 import { fetchSpeciesCounts, nearbyPromptBlock } from './_insight/nearby.mjs'
 import { saveInsight } from './_insight/save.mjs'
@@ -8,6 +10,9 @@ import { saveInsight } from './_insight/save.mjs'
 // side-by-side eval found it holds Sonnet's voice/framing at ~half the cost
 // (see TASKS.md Task F). generateInsight strips em-dashes, which Haiku ignores.
 export const INSIGHT_MODEL = 'claude-haiku-4-5-20251001'
+
+// The most of a signed-in caller's `observer_notes`, their only free text, that reaches the prompt.
+export const NOTES_MAX = 1000
 
 // Range gate (20260720): keep quarantined range false-positives (a penguin, a Rook at Casa
 // Colibri) out of the narrative — both the detection being explained and the co-occurring /
@@ -231,17 +236,6 @@ ${mustBullets}`
   return { prompt }
 }
 
-async function mobileInsight(req, res) {
-  const built = await buildMobileInsightPrompt(req.body)
-  if (built.error) return res.status(400).json({ error: built.error })
-  const out = await generateInsight(built.prompt)
-  if (out.error) {
-    console.error('Claude error (mobile):', out.error)
-    return res.status(502).json({ error: 'Claude API error' })
-  }
-  return res.status(200).json({ insight: out.text })
-}
-
 export async function buildNodeInsightPrompt(body) {
   const {
     detection_id,
@@ -438,22 +432,55 @@ export const KINDS = {
   node_detection: { rpc: 'set_node_detection_insight', idArg: 'detection_id' },
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
 const claudeError = (out, label) => {
   console.error(`Claude error (${label}):`, out.error)
   return { status: 502, body: { error: 'Claude API error' } }
 }
 
-// A request with a `kind` (spec §3.2). The server reads the public row itself with the anon key.
-// A stored insight is returned as is. A row it can read gets a prompt built only from that row,
-// reduced to the known vocabulary, and the generated text is saved with the service-role key; every
-// request field except `kind` and `id` is ignored there. A row it cannot read (private, unpublished,
-// quarantined, a bad id, or a failed read) is generated from the client's fields and never saved.
-export async function insightForKind(body) {
+// The prompt for a sanitised Listen. The server fetches the surrounding species itself, so a `nearby`
+// sent by a caller is never used.
+async function buildListenPrompt(input) {
+  let nearby = null
+  if (input.lat != null && input.lon != null) {
+    const counts = await fetchSpeciesCounts(input.lat, input.lon)
+    // An empty result is nothing to write about, the same as a failed lookup.
+    nearby = counts.ok && counts.data.taxa.length ? nearbyPromptBlock(counts.data) : null
+  }
+  return buildMobileInsightPrompt({ ...input, nearby })
+}
+
+// An insight on a Listen the caller describes: a preview, or a Listen the server cannot use from its
+// public view (spec 2026-12-26 §3.3). Signed-in users only, the fields reduced to the known
+// vocabulary plus capped notes, and the text is never saved. The session is checked before any other
+// request.
+export async function insightFromCaller(body, req) {
+  const caller = await verifyCaller(process.env.VITE_SUPABASE_URL, process.env.VITE_SUPABASE_ANON_KEY, req,
+    'Sign in to generate an insight for this Listen')
+  if (caller.error) return { status: caller.status, body: { error: caller.error } }
+
+  const clean = sanitizeListenRow(body, 'detected_at')
+  if (!clean.ok) return { status: 400, body: { error: clean.reason } }
+  // The sanitiser drops notes, so a public row never carries them; only the caller's are added back.
+  // toWellFormed: the cut can split an emoji, and half of one is not valid text to send.
+  const notes = typeof body.observer_notes === 'string' ? body.observer_notes.slice(0, NOTES_MAX).toWellFormed() : null
+  const built = await buildListenPrompt({ ...clean.input, observer_notes: notes })
+  if (built.error) return { status: 400, body: { error: built.error } }
+
+  const out = await generateInsight(built.prompt)
+  if (out.error) return claudeError(out, 'caller')
+  return { status: 200, body: { insight: out.text } }
+}
+
+// A request with a `kind`. The server reads the public row itself with the anon key, and a stored
+// insight is returned as is. A row it can use gets a prompt built only from that row, reduced to the
+// known vocabulary, and the generated text is saved with the service-role key; every request field
+// except `kind` and `id` is ignored there, and no sign-in is needed. A Listen it cannot use (private,
+// unpublished, a failed read, or a row that fails the vocabulary check) goes to insightFromCaller. A
+// node detection it cannot read is 404.
+export async function insightForKind(body, req = {}) {
   const kind = body?.kind
   const id = body?.id
-  if (typeof kind !== 'string' || !Object.hasOwn(KINDS, kind) || typeof id !== 'string' || !UUID.test(id)) {
+  if (typeof kind !== 'string' || !Object.hasOwn(KINDS, kind) || !isUuid(id)) {
     return { status: 400, body: { error: 'valid kind and uuid id required' } }
   }
   const spec = KINDS[kind]
@@ -462,69 +489,38 @@ export async function insightForKind(body) {
   const path = spec.view
     ? `${spec.view}?id=eq.${id}&select=*`
     : `detections?id=eq.${id}&${RANGE_OK}&select=id,insight`
-  // dbFetch returns null on any failure, which lands in the never-save branch below.
+  // dbFetch returns null on any failure, so a failed read is handled as an unreadable row.
   const row = await dbFetch(supabaseUrl, anonKey, path)
 
   if (row && typeof row.insight === 'string' && row.insight.trim() !== '') {
     return { status: 200, body: { insight: row.insight } }
   }
 
-  let prompt = null
-  if (row) {
-    if (spec.view) {
-      const clean = sanitizeListenRow(row, spec.time)
-      if (clean.ok) {
-        const { input } = clean
-        let nearby = null
-        if (input.lat != null && input.lon != null) {
-          const counts = await fetchSpeciesCounts(input.lat, input.lon)
-          nearby = counts.ok ? nearbyPromptBlock(counts.data) : null
-        }
-        const built = await buildMobileInsightPrompt({ ...input, nearby })
-        if (built.error) return { status: 400, body: { error: built.error } }
-        prompt = built.prompt
-      }
-    } else {
-      const built = await buildNodeInsightPrompt({ detection_id: id })
-      if (built.error) return { status: built.status || 400, body: { error: built.error } }
-      prompt = built.prompt
-    }
+  let built
+  if (spec.view) {
+    const clean = row ? sanitizeListenRow(row, spec.time) : null
+    if (!clean?.ok) return insightFromCaller(body, req)
+    built = await buildListenPrompt(clean.input)
+  } else {
+    if (!row) return { status: 404, body: { error: 'detection not found' } }
+    built = await buildNodeInsightPrompt({ detection_id: id })
   }
+  if (built.error) return { status: built.status || 400, body: { error: built.error } }
 
-  if (prompt != null) {
-    const out = await generateInsight(prompt)
-    if (out.error) return claudeError(out, kind)
-    if (typeof out.text === 'string' && out.text.trim() !== '') {
-      await saveInsight(spec.rpc, { [spec.idArg]: id, insight_text: out.text })
-    }
-    return { status: 200, body: { insight: out.text } }
-  }
-
-  // Not found, or the row failed the vocabulary check: generate from the client's fields, never save.
-  const built = spec.view
-    ? await buildMobileInsightPrompt(body)
-    : await buildNodeInsightPrompt({ ...body, detection_id: id })
-  if (built.error) return { status: spec.view ? 400 : (built.status || 400), body: { error: built.error } }
   const out = await generateInsight(built.prompt)
   if (out.error) return claudeError(out, kind)
+  if (typeof out.text === 'string' && out.text.trim() !== '') {
+    await saveInsight(spec.rpc, { [spec.idArg]: id, insight_text: out.text })
+  }
   return { status: 200, body: { insight: out.text } }
 }
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' })
   const body = req.body !== null && typeof req.body === 'object' ? req.body : {}
-  if ('kind' in body) {
-    const out = await insightForKind(body)
-    return res.status(out.status).json(out.body)
-  }
-  if (body.mobile) return mobileInsight({ ...req, body }, res)
-
-  const built = await buildNodeInsightPrompt(body)
-  if (built.error) return res.status(built.status || 400).json({ error: built.error })
-  const out = await generateInsight(built.prompt)
-  if (out.error) {
-    console.error('Claude error:', out.error)
-    return res.status(502).json({ error: 'Claude API error' })
-  }
-  return res.status(200).json({ insight: out.text })
+  let out
+  if ('kind' in body) out = await insightForKind(body, req)
+  else if (body.mobile === true) out = await insightFromCaller(body, req)
+  else out = { status: 400, body: { error: 'kind or mobile required' } }
+  return res.status(out.status).json(out.body)
 }

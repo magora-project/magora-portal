@@ -106,16 +106,40 @@ def _unavailable(reason: str) -> KeyUnavailable:
 
 
 def _check(value: str) -> str:
-    """Reject a key that cannot be sent as a header. The key goes into
-    `curl -H`, so a newline in it would inject a header."""
+    """Reject a key that cannot be sent as a header: whitespace, a control
+    character, or anything outside latin-1. The key goes into `curl -H`, so a
+    newline in it would inject a header, and a NUL makes subprocess raise."""
     if any(c.isspace() for c in value):
         raise _unavailable(f"the key contains internal whitespace, probably pasted "
                            f"with a line break (length={len(value)})")
+    if any(ord(c) < 0x20 or ord(c) == 0x7F for c in value):
+        raise _unavailable(f"the key contains a control character (length={len(value)})")
     try:
         value.encode("latin-1")
     except UnicodeEncodeError:
         raise _unavailable(f"the key contains characters that cannot be sent in an "
                            f"HTTP header (length={len(value)})") from None
+    return value
+
+
+def _parse_g(text: str) -> str:
+    """The value from the stderr of `security ... -g`, verbatim.
+
+    A value of printable ASCII with no backslash is printed as
+    `password: "<value>"`, nothing inside escaped; any other value as
+    `password: 0x<HEX>`, and an empty one as `password: `. Only the quoted form
+    is accepted. Split on \\n alone: splitlines() also splits on U+0085."""
+    lines = [ln for ln in text.split("\n") if ln.startswith("password:")]
+    if len(lines) != 1:
+        raise _unavailable("security printed unexpected output")
+    line, prefix = lines[0], 'password: "'
+    if line.startswith("password: 0x"):
+        raise _unavailable("the keychain value is not printable ASCII")
+    if line == "password: ":
+        raise _unavailable("the keychain item is empty")
+    value = line[len(prefix):-1]
+    if not value or line != f'{prefix}{value}"':
+        raise _unavailable("security printed unexpected output")
     return value
 
 
@@ -138,9 +162,11 @@ def load_key() -> str:
     security = os.environ.get(SECURITY_SEAM_VAR) or SECURITY_BIN
     if _security_present(security):
         try:
+            # -g, not -w: -w prints a value it cannot show as bare hex, with
+            # nothing to tell it from a key that is itself hex.
             # nosemgrep: skills.credential-access.skill-macos-keychain-access.skill-macos-keychain-access — reads the ONE Magora Project Gemini item by service, per spec §3
             proc = subprocess.run(
-                [security, "find-generic-password", "-w", "-s", KEYCHAIN_SERVICE],
+                [security, "find-generic-password", "-g", "-s", KEYCHAIN_SERVICE],
                 stdin=subprocess.DEVNULL, capture_output=True, timeout=SECURITY_TIMEOUT)
         except subprocess.TimeoutExpired:
             raise _unavailable(f"the keychain read timed out after {SECURITY_TIMEOUT}s") from None
@@ -151,12 +177,10 @@ def load_key() -> str:
             raise _unavailable(f"the keychain item is missing or unreadable "
                                f"(security exited {proc.returncode})")
         try:
-            value = proc.stdout.decode("utf-8").strip()
+            text = proc.stderr.decode("utf-8")
         except UnicodeDecodeError:
-            raise _unavailable("the keychain value is not UTF-8 text") from None
-        if not value:
-            raise _unavailable("the keychain item is empty")
-        return _check(value)
+            raise _unavailable("security printed output that is not UTF-8 text") from None
+        return _check(_parse_g(text))
     value = (os.environ.get("GEMINI_API_KEY") or "").strip()
     if not value:
         raise _unavailable("GEMINI_API_KEY is not set. In CI or a cloud session it "

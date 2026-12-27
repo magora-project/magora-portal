@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "type": "conformance",
+  "slot": "conformance",
+  "input": {
+    "kind": "pr",
+    "identity": "b2812c8953c01042335a40150af1d087ef2cd6d3",
+    "mergeBase": "7fe6e6c0a768da7095fa7a65e02a1719b2da9040",
+    "head": "f0af31bdb6515a9dbcefaf05ed4a1dfe22575aa6"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "fail",
+  "findings": [
+    {
+      "id": "D9",
+      "severity": "P2",
+      "summary": "D9: T3 promises a per-row sabotage results table identifying the mutation and failing tests, but the supplied evidence records only an unmodified npm test pass, leaving the required mutation checks unsubstantiated.",
+      "file": "docs/superpowers/plans/2026-12-26-gemini-key-check.md",
+      "line": 124
+    },
+    {
+      "id": "D10",
+      "severity": "P2",
+      "summary": "D10: T4 requires both live loader fingerprints, equal lengths, and David's keychain-prompt result before pre-push review, but the supplied input contains none of that evidence, leaving the live-read safeguard unverified.",
+      "file": "docs/superpowers/plans/2026-12-26-gemini-key-check.md",
+      "line": 140
+    }
+  ],
+  "supersedes": null,
+  "conformance": {
+    "tasks": [
+      "T1",
+      "T2",
+      "T3",
+      "T4"
+    ],
+    "deviations": [
+      "D9",
+      "D10"
+    ],
+    "commands": [
+      {
+        "cmd": "npm test",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run lint:ratchet",
+        "exit": 0
+      }
+    ],
+    "plan": {
+      "path": "docs/superpowers/plans/2026-12-26-gemini-key-check.md",
+      "blob": "e5b2279c9917bb5ab28c942b93339ebc5c9cf753"
+    }
+  },
+  "createdAt": "2026-12-27T11:12:50.804Z"
+}

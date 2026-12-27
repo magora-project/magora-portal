@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "type": "prepush",
+  "slot": "completeness",
+  "input": {
+    "kind": "pr",
+    "identity": "f2df546959e1e58ad1f3fbb3cccfbccf154151cc",
+    "mergeBase": "aa1cddb1031c1ac00735951ed6da55c64ba0fc2c",
+    "head": "69997e1b3ac043b6cbb7a488021d527bb7c0f3d5"
+  },
+  "reviewer": {
+    "vendor": "google",
+    "model": "gemini-3.1-pro-preview"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "P3",
+      "summary": "showsPrompt returns true for a null user if listenerState is { owner: null }, missing the spec's 'user exists' condition, though this state is unreachable in practice.",
+      "file": "src/lib/handlePrompt.js",
+      "line": 18
+    }
+  ],
+  "supersedes": "completeness--5e97d92e5520--1",
+  "createdAt": "2026-12-27T20:57:51.137Z"
+}
