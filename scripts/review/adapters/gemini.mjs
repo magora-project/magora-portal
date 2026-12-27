@@ -33,11 +33,29 @@ export const pyStrip = (v) => String(v).replace(PY_EDGE, '')
 
 const unavailable = (reason) => ({ error: `No Gemini key for the Magora Project (keychain service ${KEYCHAIN_SERVICE}): ${reason}. Nothing was sent. Value withheld.` })
 
-// The key goes into a request header: refuse whitespace and anything outside latin-1. Carries the length only.
+// The key goes into a request header: refuse whitespace, control characters and anything outside latin-1.
+// Carries the length only.
 const checkKey = (value) => {
-  if (PY_SPACE.test(value)) return unavailable(`the key contains internal whitespace, probably pasted with a line break (length=${value.length})`)
-  for (const ch of value) if (ch.codePointAt(0) > 0xff) return unavailable(`the key contains characters that cannot be sent in an HTTP header (length=${[...value].length})`)
+  const codes = [...value].map((ch) => ch.codePointAt(0)) // code points, as Python's len() counts
+  if (PY_SPACE.test(value)) return unavailable(`the key contains internal whitespace, probably pasted with a line break (length=${codes.length})`)
+  if (codes.some((c) => c < 0x20 || c === 0x7f)) return unavailable(`the key contains a control character (length=${codes.length})`)
+  if (codes.some((c) => c > 0xff)) return unavailable(`the key contains characters that cannot be sent in an HTTP header (length=${codes.length})`)
   return { key: value }
+}
+
+// { value } or { error } from the stderr of `security ... -g`; mirrors _parse_g() in gemini_review.py. A value of
+// printable ASCII with no backslash is printed as `password: "<value>"`, nothing inside escaped; any other value
+// as `password: 0x<HEX>`, and an empty one as `password: `. Only the quoted form is accepted, verbatim.
+export const parseG = (text) => {
+  const lines = text.split('\n').filter((l) => l.startsWith('password:'))
+  if (lines.length !== 1) return unavailable('security printed unexpected output')
+  const [line] = lines
+  const prefix = 'password: "'
+  if (line.startsWith('password: 0x')) return unavailable('the keychain value is not printable ASCII')
+  if (line === 'password: ') return unavailable('the keychain item is empty')
+  const value = line.slice(prefix.length, -1)
+  if (!value || line !== `${prefix}${value}"`) return unavailable('security printed unexpected output')
+  return { value }
 }
 
 // { key } or { error }. Never puts the key, or anything `security` printed, in an error.
@@ -50,15 +68,16 @@ export const loadKey = ({ env = process.env, spawnSyncImpl = spawnSync, lstatImp
     onMac = false
   }
   if (onMac) {
-    const r = spawnSyncImpl(security, ['find-generic-password', '-w', '-s', KEYCHAIN_SERVICE], { stdio: ['ignore', 'pipe', 'pipe'], timeout: SECURITY_TIMEOUT_MS })
+    // -g, not -w: -w prints a value it cannot show as bare hex, with nothing to tell it from a key that is itself hex.
+    const r = spawnSyncImpl(security, ['find-generic-password', '-g', '-s', KEYCHAIN_SERVICE], { stdio: ['ignore', 'pipe', 'pipe'], timeout: SECURITY_TIMEOUT_MS })
     if (r.error && r.error.code === 'ETIMEDOUT') return unavailable(`the keychain read timed out after ${SECURITY_TIMEOUT_MS / 1000}s`)
     if (r.error) return unavailable(`${security} exists but could not be run (${r.error.code || 'error'})`)
     if (r.signal) return unavailable(`the keychain read was killed (${r.signal})`)
     if (r.status !== 0) return unavailable(`the keychain item is missing or unreadable (security exited ${r.status})`)
-    let value
-    try { value = pyStrip(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(r.stdout)) } catch { return unavailable('the keychain value is not UTF-8 text') }
-    if (!value) return unavailable('the keychain item is empty')
-    return checkKey(value)
+    let text
+    try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(r.stderr) } catch { return unavailable('security printed output that is not UTF-8 text') }
+    const parsed = parseG(text)
+    return parsed.error ? parsed : checkKey(parsed.value)
   }
   const value = pyStrip(env.GEMINI_API_KEY ?? '')
   if (!value) return unavailable('GEMINI_API_KEY is not set. In CI or a cloud session it comes from the environment\'s variables')

@@ -24,24 +24,10 @@
 // var is Production-only, so depending on it would break Preview deploys. The anon key is
 // sufficient — `nodes` carries a public read policy.
 
+import { verifyCaller } from './_lib/caller.js'
+
 const RATE_WINDOW_DAYS = 7
 const RATE_LIMIT = 5 // nodes per account per window
-
-async function verifyCaller(url, anonKey, req) {
-  const jwt = req.headers.authorization?.replace(/^Bearer\s+/i, '')
-  if (!jwt) return { error: 'Sign in to register a node', status: 401 }
-
-  // Validate the session against GoTrue rather than decoding locally — GoTrue understands this
-  // project's kid'd JWT-signing-key tokens (the same reason storage-upload validates this way).
-  const r = await fetch(`${url}/auth/v1/user`, {
-    headers: { apikey: anonKey, Authorization: `Bearer ${jwt}` },
-  })
-  if (!r.ok) return { error: 'Invalid or expired session', status: 401 }
-
-  const user = await r.json()
-  if (!user?.id) return { error: 'Invalid or expired session', status: 401 }
-  return { userId: user.id }
-}
 
 // Rate limit off the existing record rather than a new counter table: a node's own row IS the
 // evidence it was provisioned. No migration, and it cannot drift out of sync with reality.
@@ -51,7 +37,7 @@ async function recentNodeCount(url, anonKey, ownerId) {
     `${url}/rest/v1/nodes?owner_id=eq.${ownerId}&created_at=gte.${since}&select=id`,
     { headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` } }
   )
-  if (!r.ok) return null // fail open on a read hiccup; the gate above is the real control
+  if (!r.ok) return null // fail open on a read hiccup; the session check is the real control
   const rows = await r.json()
   return Array.isArray(rows) ? rows.length : null
 }
@@ -67,7 +53,7 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Registration is not configured' })
   }
 
-  const caller = await verifyCaller(url, anonKey, req)
+  const caller = await verifyCaller(url, anonKey, req, 'Sign in to register a node')
   if (caller.error) return res.status(caller.status).json({ error: caller.error })
 
   const recent = await recentNodeCount(url, anonKey, caller.userId)

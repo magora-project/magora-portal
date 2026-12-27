@@ -18,8 +18,8 @@
 // store is jsonb + free-text cadence/period_key, so the seasonal/annual builders add fields with
 // NO migration. Seasonal/annual are node-internal phenology only (no external baseline in v1.1).
 
-import { pgFetch, rowToPayload } from '../_pulse/db.js'
-import { nodeCoords, aciMean, hasPriorDetection } from '../_pulse/sources.js'
+import { pgFetch, pgFetchOrThrow, rowToPayload } from '../_pulse/db.js'
+import { nodeCoords, aciMean } from '../_pulse/sources.js'
 import { assignSurfaces } from '../_pulse/select.js'
 import { PULSE_CONFIG } from '../_pulse/payload.js'
 import { classifyLabel, isVoice } from './labels.js'
@@ -165,19 +165,30 @@ export function resolveAnnualWindow(dateOrKey) {
 }
 
 /**
- * Resolve the cache/permalink period_key for a cadence from a period_key-or-date. Pure (needs lat
- * for seasonal). Lets the endpoint/cron cache-check BEFORE building.
+ * The cadence's window from a period_key-or-date. Pure (needs lat for seasonal).
+ * @param {ReportCadence} cadence
+ * @param {string} [dateOrKey]
+ * @param {number|null} [lat]
+ * @returns {ReportWindow}
+ */
+export function resolveReportWindow(cadence, dateOrKey, lat) {
+  switch (cadence) {
+    case 'daily': return resolveDailyWindow(dateOrKey)
+    case 'seasonal': return resolveSeasonalWindow(dateOrKey, lat)
+    case 'annual': return resolveAnnualWindow(dateOrKey)
+    default: throw new Error(`unsupported cadence: ${cadence}`)
+  }
+}
+
+/**
+ * The cache/permalink period_key of resolveReportWindow. Lets the endpoint/cron cache-check BEFORE
+ * building.
  * @param {ReportCadence} cadence
  * @param {string} [dateOrKey]
  * @param {number|null} [lat]
  */
 export function resolvePeriodKey(cadence, dateOrKey, lat) {
-  switch (cadence) {
-    case 'daily': return resolveDailyWindow(dateOrKey).period_key
-    case 'seasonal': return resolveSeasonalWindow(dateOrKey, lat).period_key
-    case 'annual': return resolveAnnualWindow(dateOrKey).period_key
-    default: throw new Error(`unsupported cadence: ${cadence}`)
-  }
+  return resolveReportWindow(cadence, dateOrKey, lat).period_key
 }
 
 // ISO week-of-year (1..53).
@@ -202,19 +213,20 @@ function weekStartKey(d) {
 // PostgREST enforces a server-side db-max-rows cap (1000) that silently truncates a GET regardless
 // of `limit`. Because "numbers are facts", we page via limit+offset until a short page returns, so
 // the aggregation sees EVERY non-quarantined detection in the window — daily OR season/year-long.
+// Every detections read here throws when it fails: a report saved after its period ended is final, so
+// a failed read must not become "nothing was detected" or "never heard here before".
 const REPORT_PAGE_SIZE = 1000
 const REPORT_MAX_PAGES = 400 // 400k detections/window ceiling — beyond any real annual window
 
 async function detectionRows(nodeId, window) {
   const all = []
   for (let page = 0; page < REPORT_MAX_PAGES; page++) {
-    const batch = await pgFetch(
+    const batch = await pgFetchOrThrow(
       `detections?node_id=eq.${nodeId}` +
         `&detected_at=gte.${enc(window.start)}&detected_at=lt.${enc(window.end)}` +
         `&confidence=gte.${MIN_CONFIDENCE}&${RANGE_OK}` +
         `&select=species_name,confidence,detected_at&order=detected_at.asc` +
         `&limit=${REPORT_PAGE_SIZE}&offset=${page * REPORT_PAGE_SIZE}`,
-      true,
     )
     all.push(...batch)
     if (batch.length < REPORT_PAGE_SIZE) break
@@ -352,15 +364,23 @@ async function notablePulses(nodeId, window) {
   })
 }
 
+// Whether the species was ever recorded on the node before `before`.
+async function heardBefore(nodeId, speciesName, before) {
+  const rows = await pgFetchOrThrow(
+    `detections?node_id=eq.${nodeId}&species_name=eq.${enc(speciesName)}&detected_at=lt.${enc(before)}&${RANGE_OK}` +
+      `&select=id&limit=1`,
+  )
+  return rows.length > 0
+}
+
 // Distinct species ever recorded on the node before `before` (paginated, cap-safe). For annual
 // milestones ("Nth species recorded here").
 async function distinctSpeciesBefore(nodeId, before) {
   const set = new Set()
   for (let page = 0; page < REPORT_MAX_PAGES; page++) {
-    const batch = await pgFetch(
+    const batch = await pgFetchOrThrow(
       `detections?node_id=eq.${nodeId}&detected_at=lt.${enc(before)}&confidence=gte.${MIN_CONFIDENCE}&${RANGE_OK}` +
         `&select=species_name&order=detected_at.asc&limit=${REPORT_PAGE_SIZE}&offset=${page * REPORT_PAGE_SIZE}`,
-      true,
     )
     for (const r of batch) if (r.species_name) set.add(r.species_name)
     if (batch.length < REPORT_PAGE_SIZE) break
@@ -406,7 +426,7 @@ async function gatherCommon(nodeId, window) {
 
   const { bySpecies, hourCounts, total } = aggregate(rows)
   const species = [...bySpecies.values()].sort((a, b) => b.count - a.count)
-  const newFlags = await Promise.all(species.map((s) => hasPriorDetection(nodeId, s.species_name, window.start)))
+  const newFlags = await Promise.all(species.map((s) => heardBefore(nodeId, s.species_name, window.start)))
   const new_species = species.filter((_, i) => !newFlags[i]).map((s) => ({ species_name: s.species_name, first_seen: s.first_seen }))
   return { node, lat, lon, rows, bySpecies, species, hourCounts, total, pulses, new_species, human_activity }
 }
@@ -451,10 +471,10 @@ function assemble({ nodeId, window, node, lat, lon, species, total, new_species,
 /**
  * @param {string} nodeId
  * @param {string} [date] 'YYYY-MM-DD'
+ * @param {ReportWindow} [window] an already resolved window; `date` is then ignored
  * @returns {Promise<ReportPayload>}
  */
-export async function buildDailyReport(nodeId, date) {
-  const window = resolveDailyWindow(date)
+export async function buildDailyReport(nodeId, date, window = resolveDailyWindow(date)) {
   const dayStart = new Date(window.start)
   const baselineStart = new Date(dayStart.getTime() - PULSE_CONFIG.aciBaselineDays * 86400000).toISOString()
 
@@ -499,11 +519,11 @@ export async function buildDailyReport(nodeId, date) {
  * activity/diversity, and the seasonal ACI trend (early edge vs late edge). Node-internal only.
  * @param {string} nodeId
  * @param {string} [dateOrKey] 'YYYY-<season>' or a date within the season
+ * @param {ReportWindow} [window] an already resolved window; `dateOrKey` is then ignored
  * @returns {Promise<ReportPayload>}
  */
-export async function buildSeasonalReport(nodeId, dateOrKey) {
-  const { lat: latPeek } = await nodeCoords(nodeId)
-  const window = resolveSeasonalWindow(dateOrKey, latPeek)
+export async function buildSeasonalReport(nodeId, dateOrKey, window) {
+  window ??= resolveSeasonalWindow(dateOrKey, (await nodeCoords(nodeId)).lat)
   const common = await gatherCommon(nodeId, window)
   const soundscape = await edgeTrend(nodeId, window, 14)
 
@@ -562,10 +582,10 @@ export async function buildSeasonalReport(nodeId, dateOrKey) {
  * species recorded here). Node-internal only.
  * @param {string} nodeId
  * @param {string} [dateOrKey] 'YYYY' or a date within the year
+ * @param {ReportWindow} [window] an already resolved window; `dateOrKey` is then ignored
  * @returns {Promise<ReportPayload>}
  */
-export async function buildAnnualReport(nodeId, dateOrKey) {
-  const window = resolveAnnualWindow(dateOrKey)
+export async function buildAnnualReport(nodeId, dateOrKey, window = resolveAnnualWindow(dateOrKey)) {
   const common = await gatherCommon(nodeId, window)
   const [soundscape, priorSpecies] = await Promise.all([
     edgeTrend(nodeId, window, 30),
@@ -620,13 +640,14 @@ export async function buildAnnualReport(nodeId, dateOrKey) {
  * @param {string} nodeId
  * @param {ReportCadence} cadence
  * @param {string} [dateOrKey]
+ * @param {ReportWindow} [window] an already resolved window, passed to the builder
  * @returns {Promise<ReportPayload>}
  */
-export function buildReport(nodeId, cadence, dateOrKey) {
+export function buildReport(nodeId, cadence, dateOrKey, window) {
   switch (cadence) {
-    case 'daily': return buildDailyReport(nodeId, dateOrKey)
-    case 'seasonal': return buildSeasonalReport(nodeId, dateOrKey)
-    case 'annual': return buildAnnualReport(nodeId, dateOrKey)
+    case 'daily': return buildDailyReport(nodeId, dateOrKey, window)
+    case 'seasonal': return buildSeasonalReport(nodeId, dateOrKey, window)
+    case 'annual': return buildAnnualReport(nodeId, dateOrKey, window)
     default: throw new Error(`unsupported cadence: ${cadence}`)
   }
 }
