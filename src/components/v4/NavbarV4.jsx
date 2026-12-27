@@ -18,7 +18,8 @@ export default function NavbarV4() {
         <div className="v4-nav-actions">
           <span className="v4-listen-badge"><ListenButton variant="badge" /></span>
           {user ? (
-            <AccountMenu user={user} listener={listener} signOut={signOut} />
+            // A new user closes the menu and the profile editor, whose form holds the old user's profile.
+            <AccountMenu key={user.id} user={user} listener={listener} signOut={signOut} />
           ) : (
             <button type="button" className="v4-nav-signin" onClick={openSignIn}>Sign in</button>
           )}

@@ -92,7 +92,8 @@ export default function Navbar() {
 
         <div style={{ marginLeft: 'auto', flexShrink: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
           {user ? (
-            <AccountMenu user={user} listener={listener} signOut={signOut} />
+            // A new user closes the menu and the profile editor, whose form holds the old user's profile.
+            <AccountMenu key={user.id} user={user} listener={listener} signOut={signOut} />
           ) : (
             <button onClick={openSignIn} style={{
               background: 'transparent', border: '1px solid var(--c-forest-border)', color: 'var(--c-forest-text-sub)',
