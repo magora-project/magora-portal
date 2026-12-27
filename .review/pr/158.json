@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "pr": 158,
+  "slots": [
+    {
+      "bot": "coderabbit",
+      "status": "covered",
+      "by": "check:161342477557"
+    },
+    {
+      "bot": "codex",
+      "status": "covered",
+      "by": "codex-comment:8130576689@1e86d480b818"
+    },
+    {
+      "bot": "gemini",
+      "status": "covered",
+      "by": "gemini-comment:8130621621"
+    }
+  ],
+  "findings": [],
+  "reclassified": [
+    {
+      "id": "gemini:8130621621:1",
+      "reason": "Test-precision nit: cases 2, 3 and 5 always set GITHUB_RUN_ID, so the empty-ID guard cannot fire in them unless it is broken, and a guard that always fires fails the clean-run case 1 (checked by sabotage)."
+    }
+  ],
+  "writtenAt": "2026-12-27T21:51:55.517Z"
+}
