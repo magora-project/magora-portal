@@ -16,7 +16,8 @@
 - Ships only through the advisory's private fork; nothing is pushed to `origin`. Commit messages and PR text stay neutral (say what the code does, not what was exposed).
 - The cron check is exactly: `if (!process.env.CRON_SECRET || req.headers?.authorization !== \`Bearer ${process.env.CRON_SECRET}\`) return res.status(401).json({ error: 'unauthorized' })`, the first statement of the handler.
 - The check script only reads: `connect(NAME, { readOnly: true })`; it never prints the URL.
-- Write privileges checked: INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES, for roles `anon` and `authenticated`.
+- Write privileges checked: INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES, for roles `anon` and `authenticated`; MAINTAIN joins them in Task 5 (spec amendment, 2026-12-26).
+- Amendment (2026-12-26): the advisory was published on 2026-12-22, which removed its private fork; Tasks 1-3 shipped through `origin` as #145 with David's approval. Task 5 ships through `origin` the same way.
 - Never send a `POST` to `/api/seed-guilds`, or a `POST` with `lat` and `lon` to `/api/update-location`.
 
 ## Review Focus
@@ -106,3 +107,22 @@
 - [ ] **Step 2:** Put the support-request text (spec §3.3 item 1, the REVOKE and the project ref, nothing else) in the PR body for David to file.
 - [ ] **Step 3:** After the fork PR merges and the Production deploy is Ready, send the two requests in spec §4 "After the Production deploy" and record each status and `content-type`. Expected: both `text/html`.
 - [ ] **Step 4:** After Supabase answers, re-run Step 1. Expected: exit 0. Then P17 can be closed on the advisory.
+
+### Task 5: MAINTAIN joins the spatial_ref_sys check
+
+Spec amendment (2026-12-26): production is PostgreSQL 17.6 and both roles hold MAINTAIN. Task 4 Step 2's request text carries `MAINTAIN` after `REFERENCES`, and Step 4's exit 0 then also proves MAINTAIN was revoked.
+
+**Files:**
+- modify: `scripts/db/spatial-ref-sys-grants-check.mjs`
+- modify: `scripts/db/spatial-ref-sys-grants-check.test.mjs`
+- command: `node scripts/db/spatial-ref-sys-grants-check.test.mjs`
+
+**Interfaces:**
+- Consumes: `checks({ one })` and `WRITE_PRIVILEGES` from Task 3.
+- Produces: `WRITE_PRIVILEGES` equal to `['INSERT','UPDATE','DELETE','TRUNCATE','TRIGGER','REFERENCES','MAINTAIN']`; the first check's name, the CLI and its exit codes are unchanged.
+
+- [ ] **Step 1: Write the failing test.** In `scripts/db/spatial-ref-sys-grants-check.test.mjs`: change the `WRITE_PRIVILEGES` assertion to the seven-entry list above, and add `a held MAINTAIN fails, named`: `base()` plus `authenticated:MAINTAIN` → `runChecks` returns 1, and the logged FAIL line includes `authenticated MAINTAIN`.
+- [ ] **Step 2: Run it.** Expected: FAIL on both changed cases (the code from #145 never asks about MAINTAIN). Record the output.
+- [ ] **Step 3: Implement.** Append `'MAINTAIN'` to `WRITE_PRIVILEGES` in `scripts/db/spatial-ref-sys-grants-check.mjs`, and name it in the file's header comment, with the note that MAINTAIN exists from PostgreSQL 17 and an older server makes the check FAIL.
+- [ ] **Step 4: Run it.** Expected: PASS, every case.
+- [ ] **Step 5: Commit** (`fix(db): spatial_ref_sys grants check covers MAINTAIN`).

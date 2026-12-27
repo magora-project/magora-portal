@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "pr": 148,
+  "slots": [
+    {
+      "bot": "coderabbit",
+      "status": "covered",
+      "by": "check:160861955062"
+    },
+    {
+      "bot": "codex",
+      "status": "covered",
+      "by": "codex-comment:8105135734@8013fd0e540d"
+    },
+    {
+      "bot": "gemini",
+      "status": "covered",
+      "by": "gemini-comment:8106524722"
+    }
+  ],
+  "findings": [
+    {
+      "id": "gemini:8105267988:1",
+      "source": "gemini",
+      "severity": "P1",
+      "disposition": {
+        "kind": "fixed",
+        "commit": "0d3050af60a7ca03d5e53306e3d639e9779da521"
+      }
+    }
+  ],
+  "reclassified": [],
+  "writtenAt": "2026-12-26T23:43:23.918Z"
+}

@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "type": "spec",
+  "slot": "spec",
+  "input": {
+    "kind": "blob",
+    "identity": "a28e8e8ef566484324d348d14850cdece9e105b5",
+    "path": "docs/superpowers/specs/2026-12-22-unused-endpoints-cron-auth-design.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [],
+  "supersedes": "spec--d5d32af9f00b--1",
+  "createdAt": "2026-12-26T21:47:56.600Z"
+}
