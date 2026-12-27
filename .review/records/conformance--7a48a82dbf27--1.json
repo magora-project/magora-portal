@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "type": "conformance",
+  "slot": "conformance",
+  "input": {
+    "kind": "pr",
+    "identity": "7a48a82dbf27f114e63cd3a724e6d38d57b2ef2f",
+    "mergeBase": "7fe6e6c0a768da7095fa7a65e02a1719b2da9040",
+    "head": "544ac6694848ab0f94f473ffe395fd6a5531e062"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [],
+  "supersedes": null,
+  "conformance": {
+    "tasks": [
+      "T10"
+    ],
+    "deviations": [],
+    "commands": [
+      {
+        "cmd": "npm test",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run lint:ratchet",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run build",
+        "exit": 0
+      }
+    ],
+    "plan": {
+      "path": "docs/superpowers/plans/2026-12-07-portal-v4-today.md",
+      "blob": "1ece3ea83cfe2b99a542a7d41f0f045e0920b855"
+    }
+  },
+  "createdAt": "2026-12-27T03:26:47.104Z"
+}
