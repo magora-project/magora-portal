@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "type": "conformance",
+  "slot": "conformance",
+  "input": {
+    "kind": "pr",
+    "identity": "aae8acc5aec6c8750d18036f290be5b2a90e81ca",
+    "mergeBase": "e7a32fe0054b42982f80799f7290140c84db15a7",
+    "head": "137caca1079de790840a9098b3f3a5d8bd166b3f"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [],
+  "supersedes": "conformance--a99d6f03ce2a--1",
+  "conformance": {
+    "tasks": [
+      "T1",
+      "T2",
+      "T3"
+    ],
+    "deviations": [],
+    "commands": [
+      {
+        "cmd": "node src/lib/followState.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "npm test",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run lint:ratchet",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run build",
+        "exit": 0
+      },
+      {
+        "cmd": "node scripts/visual/compare.mjs build --here --out .visual/follow",
+        "exit": 0
+      },
+      {
+        "cmd": "node scripts/visual/compare.mjs capture --dist .visual/follow/dist --out .visual/follow/shots --brand current",
+        "exit": 0
+      },
+      {
+        "cmd": "node scripts/visual/compare.mjs diff .visual/base/shots-a .visual/follow/shots",
+        "exit": 0
+      }
+    ],
+    "plan": {
+      "path": "docs/superpowers/plans/2026-12-26-follow-list-race.md",
+      "blob": "f204611db4c7e15a7e0a8b6895bb17f78ec65d7a"
+    }
+  },
+  "createdAt": "2026-12-27T18:59:03.206Z"
+}

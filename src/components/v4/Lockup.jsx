@@ -18,6 +18,7 @@ export default function Lockup() {
       <Mandala size={36} />
       <span style={WORD}>
         Magora
+        {' '}
         <small style={SUB}>Project</small>
       </span>
     </div>

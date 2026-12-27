@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -17,6 +17,7 @@ import {
 } from '../lib/listener'
 import { OPENSTREETMAP_ATTRIBUTION, OPENSTREETMAP_TILE_URL } from '../lib/mapTiles'
 import { token } from '../lib/tokens'
+import { loadIsFollowing, ownedValue, startOwnedLoad } from '../lib/followState'
 
 const C = {
   bg: 'var(--c-forest-bg)', card: 'var(--c-forest-card)', border: 'var(--c-forest-border)',
@@ -52,6 +53,11 @@ function visibleSpecies(entry) {
     .sort((a, b) => (b.confidence || 0) - (a.confidence || 0))
 }
 
+// The viewer and journal that follow state belongs to; null unless both ids exist.
+function followOwnerOf(user, profile) {
+  return user?.id && profile?.id ? `${user.id}:${profile.id}` : null
+}
+
 export default function JournalPage() {
   const { handle: rawHandle } = useParams()
   const handle = rawHandle?.toLowerCase() || ''
@@ -71,7 +77,12 @@ export default function JournalPage() {
   const [claimAvatar, setClaimAvatar] = useState(null)
   const [avatarBust, setAvatarBust] = useState(null)
   const [nodes, setNodes] = useState([])
-  const [following, setFollowing] = useState(false)
+  // Holds { owner, value }, so a follow read or toggle for one pair never counts for another.
+  const [follow, setFollow] = useState(null)
+  const followOwner = followOwnerOf(user, profile)
+  const following = ownedValue(follow, followOwner, false)
+  // The last committed owner, for a toggle that finishes after its click.
+  const followOwnerRef = useRef(null)
   const [followerCount, setFollowerCount] = useState(0)
   const [followBusy, setFollowBusy] = useState(false)
   const mobileInsight = useEcosystemInsight()
@@ -209,25 +220,33 @@ export default function JournalPage() {
       .then(({ data }) => setFollowerCount(data ?? 0))
   }, [profile])
 
+  // Set inside the commit, so no response is handled between a change of pair and this update.
+  useLayoutEffect(() => {
+    followOwnerRef.current = followOwner
+  }, [followOwner])
+
   // Is the signed-in viewer following this journal?
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (!profile?.id || !user) { setFollowing(false); return }
-    supabase.from('listener_follows').select('followed_id')
-      .eq('followed_id', profile.id).eq('user_id', user.id).maybeSingle()
-      .then(({ data }) => setFollowing(!!data))
-  }, [profile, user])
+  useEffect(() => startOwnedLoad(
+    followOwnerOf(user, profile),
+    () => loadIsFollowing(supabase, profile.id, user.id),
+    setFollow,
+  ), [profile, user])
 
   async function toggleFollow() {
     if (!user) { openSignIn(); return }
     if (!profile?.id) return
+    const owner = followOwner
+    // The write's result applies only if the pair it was clicked for is still current.
+    const setFollowingIfCurrent = value => {
+      if (followOwnerRef.current === owner) setFollow({ owner, value })
+    }
     setFollowBusy(true)
     if (following) {
       const { error } = await supabase.from('listener_follows').delete().eq('followed_id', profile.id)
-      if (!error) { setFollowing(false); setFollowerCount(c => Math.max(0, c - 1)) }
+      if (!error) { setFollowingIfCurrent(false); setFollowerCount(c => Math.max(0, c - 1)) }
     } else {
       const { error } = await supabase.from('listener_follows').insert({ followed_id: profile.id })
-      if (!error) { setFollowing(true); setFollowerCount(c => c + 1) }
+      if (!error) { setFollowingIfCurrent(true); setFollowerCount(c => c + 1) }
     }
     setFollowBusy(false)
   }

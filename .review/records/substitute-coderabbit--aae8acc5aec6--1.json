@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "type": "substitute",
+  "slot": "substitute:coderabbit",
+  "input": {
+    "kind": "pr",
+    "identity": "aae8acc5aec6c8750d18036f290be5b2a90e81ca",
+    "mergeBase": "e7a32fe0054b42982f80799f7290140c84db15a7",
+    "head": "a75e70007bcdecc82ae649b4f12d4d33c0111748"
+  },
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "opus"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "P3",
+      "summary": "Pre-existing and narrow: a follow read for the same viewer and journal that is already in flight (after a session refresh, or on returning to the pair) is not cancelled or superseded when toggleFollow's write succeeds. A read taken before the write but delivered after it can therefore overwrite the correct toggled value until the next read. The base code had the same ordering hazard, and the spec's R-1 and R-6 cover only changes of owner.",
+      "file": "src/pages/JournalPage.jsx",
+      "line": 229
+    }
+  ],
+  "supersedes": null,
+  "createdAt": "2026-12-27T19:36:07.893Z"
+}

@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "pr": 149,
+  "slots": [
+    {
+      "bot": "coderabbit",
+      "status": "covered",
+      "by": "review:6519428735"
+    },
+    {
+      "bot": "codex",
+      "status": "covered",
+      "by": "codex-comment:8112767712@fbc59e715386"
+    }
+  ],
+  "findings": [],
+  "reclassified": [],
+  "writtenAt": "2026-12-27T05:26:50.679Z"
+}
