@@ -165,19 +165,30 @@ export function resolveAnnualWindow(dateOrKey) {
 }
 
 /**
- * Resolve the cache/permalink period_key for a cadence from a period_key-or-date. Pure (needs lat
- * for seasonal). Lets the endpoint/cron cache-check BEFORE building.
+ * The cadence's window from a period_key-or-date. Pure (needs lat for seasonal).
+ * @param {ReportCadence} cadence
+ * @param {string} [dateOrKey]
+ * @param {number|null} [lat]
+ * @returns {ReportWindow}
+ */
+export function resolveReportWindow(cadence, dateOrKey, lat) {
+  switch (cadence) {
+    case 'daily': return resolveDailyWindow(dateOrKey)
+    case 'seasonal': return resolveSeasonalWindow(dateOrKey, lat)
+    case 'annual': return resolveAnnualWindow(dateOrKey)
+    default: throw new Error(`unsupported cadence: ${cadence}`)
+  }
+}
+
+/**
+ * The cache/permalink period_key of resolveReportWindow. Lets the endpoint/cron cache-check BEFORE
+ * building.
  * @param {ReportCadence} cadence
  * @param {string} [dateOrKey]
  * @param {number|null} [lat]
  */
 export function resolvePeriodKey(cadence, dateOrKey, lat) {
-  switch (cadence) {
-    case 'daily': return resolveDailyWindow(dateOrKey).period_key
-    case 'seasonal': return resolveSeasonalWindow(dateOrKey, lat).period_key
-    case 'annual': return resolveAnnualWindow(dateOrKey).period_key
-    default: throw new Error(`unsupported cadence: ${cadence}`)
-  }
+  return resolveReportWindow(cadence, dateOrKey, lat).period_key
 }
 
 // ISO week-of-year (1..53).
@@ -451,10 +462,10 @@ function assemble({ nodeId, window, node, lat, lon, species, total, new_species,
 /**
  * @param {string} nodeId
  * @param {string} [date] 'YYYY-MM-DD'
+ * @param {ReportWindow} [window] an already resolved window; `date` is then ignored
  * @returns {Promise<ReportPayload>}
  */
-export async function buildDailyReport(nodeId, date) {
-  const window = resolveDailyWindow(date)
+export async function buildDailyReport(nodeId, date, window = resolveDailyWindow(date)) {
   const dayStart = new Date(window.start)
   const baselineStart = new Date(dayStart.getTime() - PULSE_CONFIG.aciBaselineDays * 86400000).toISOString()
 
@@ -499,11 +510,11 @@ export async function buildDailyReport(nodeId, date) {
  * activity/diversity, and the seasonal ACI trend (early edge vs late edge). Node-internal only.
  * @param {string} nodeId
  * @param {string} [dateOrKey] 'YYYY-<season>' or a date within the season
+ * @param {ReportWindow} [window] an already resolved window; `dateOrKey` is then ignored
  * @returns {Promise<ReportPayload>}
  */
-export async function buildSeasonalReport(nodeId, dateOrKey) {
-  const { lat: latPeek } = await nodeCoords(nodeId)
-  const window = resolveSeasonalWindow(dateOrKey, latPeek)
+export async function buildSeasonalReport(nodeId, dateOrKey, window) {
+  window ??= resolveSeasonalWindow(dateOrKey, (await nodeCoords(nodeId)).lat)
   const common = await gatherCommon(nodeId, window)
   const soundscape = await edgeTrend(nodeId, window, 14)
 
@@ -562,10 +573,10 @@ export async function buildSeasonalReport(nodeId, dateOrKey) {
  * species recorded here). Node-internal only.
  * @param {string} nodeId
  * @param {string} [dateOrKey] 'YYYY' or a date within the year
+ * @param {ReportWindow} [window] an already resolved window; `dateOrKey` is then ignored
  * @returns {Promise<ReportPayload>}
  */
-export async function buildAnnualReport(nodeId, dateOrKey) {
-  const window = resolveAnnualWindow(dateOrKey)
+export async function buildAnnualReport(nodeId, dateOrKey, window = resolveAnnualWindow(dateOrKey)) {
   const common = await gatherCommon(nodeId, window)
   const [soundscape, priorSpecies] = await Promise.all([
     edgeTrend(nodeId, window, 30),
@@ -620,13 +631,14 @@ export async function buildAnnualReport(nodeId, dateOrKey) {
  * @param {string} nodeId
  * @param {ReportCadence} cadence
  * @param {string} [dateOrKey]
+ * @param {ReportWindow} [window] an already resolved window, passed to the builder
  * @returns {Promise<ReportPayload>}
  */
-export function buildReport(nodeId, cadence, dateOrKey) {
+export function buildReport(nodeId, cadence, dateOrKey, window) {
   switch (cadence) {
-    case 'daily': return buildDailyReport(nodeId, dateOrKey)
-    case 'seasonal': return buildSeasonalReport(nodeId, dateOrKey)
-    case 'annual': return buildAnnualReport(nodeId, dateOrKey)
+    case 'daily': return buildDailyReport(nodeId, dateOrKey, window)
+    case 'seasonal': return buildSeasonalReport(nodeId, dateOrKey, window)
+    case 'annual': return buildAnnualReport(nodeId, dateOrKey, window)
     default: throw new Error(`unsupported cadence: ${cadence}`)
   }
 }
