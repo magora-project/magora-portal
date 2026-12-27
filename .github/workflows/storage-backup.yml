@@ -63,6 +63,10 @@ jobs:
           RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           RCLONE_CONFIG_R2_NO_CHECK_BUCKET: 'true'
+          # rclone 1.60 follows each upload with a HEAD for the version ID the upload returned, and R2
+          # answers that with 501 (#143). Skip that HEAD: the check and MD5 comparison below verify the
+          # copies, and the marker is read back. This can go when the rclone pin moves to 1.61 or later.
+          RCLONE_CONFIG_R2_NO_HEAD: 'true'
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
         run: |
           set -euo pipefail
@@ -201,5 +205,17 @@ jobs:
 
           # Every bucket copied and checked: mark nightly/${today}/ complete. The marker is
           # outside nightly/, so no restore copies it. Restores pick only marked dates.
-          printf '%s\n' "${GITHUB_RUN_ID:-}" | rclone rcat "r2:${R2_BUCKET}/complete/${today}"
-          echo "Marked complete: complete/${today} (prefix nightly/${today}/)"
+          marker="complete/${today}"
+          # An empty run id would let a missing marker, which can read as empty, compare equal.
+          if [ -z "${GITHUB_RUN_ID:-}" ]; then
+            echo "::error::GITHUB_RUN_ID is empty; ${marker} not written"
+            exit 1
+          fi
+          printf '%s\n' "$GITHUB_RUN_ID" | rclone rcat "r2:${R2_BUCKET}/${marker}"
+          # NO_HEAD means rclone did not look at the object after uploading it, so read it back. A run that
+          # fails here may still leave the marker; the prefix it names passed every check above.
+          if ! stored="$(rclone cat "r2:${R2_BUCKET}/${marker}")" || [ "$stored" != "$GITHUB_RUN_ID" ]; then
+            echo "::error::${marker} did not read back as this run's id"
+            exit 1
+          fi
+          echo "Marked complete: ${marker} (prefix nightly/${today}/)"
