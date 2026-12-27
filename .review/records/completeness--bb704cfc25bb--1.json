@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "type": "prepush",
+  "slot": "completeness",
+  "input": {
+    "kind": "pr",
+    "identity": "bb704cfc25bbe14c0df27d4b366791059571972c",
+    "mergeBase": "aa1cddb1031c1ac00735951ed6da55c64ba0fc2c",
+    "head": "95c4f0cb864917148c27138b638db0ae0b64dd39"
+  },
+  "reviewer": {
+    "vendor": "google",
+    "model": "gemini-3.1-pro-preview"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "P3",
+      "summary": "STUB_CAT === 'other' writes a literal backslash and 'n' ('9999\\\\n') instead of a newline, though the test still passes.",
+      "file": "scripts/ci/storage-backup.test.mjs",
+      "line": 61
+    }
+  ],
+  "supersedes": null,
+  "createdAt": "2026-12-27T20:46:45.462Z"
+}
