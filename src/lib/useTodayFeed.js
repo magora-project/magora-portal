@@ -7,6 +7,9 @@ import { subscribeQueuedListens } from './listenQueue'
 import { createMapSectionLoader, nextNodes, nodeCountForTabs, nodeInsightRequest, showFeedTabs, todayQueries, withoutAci } from './mapSections'
 import { countSpecies } from './speciesKey'
 import { buildFeedItems } from './feedItems'
+import { loadFollowedHandles, loadFollowedNodeIds, ownedValue, startOwnedLoad } from './followState'
+
+const NONE = []
 
 // The live feed's data, moved unchanged out of MapPage so the v4 Today page reads the same
 // queries, per-section settling (#64) and 30-second polling. `withAci` sends the ACI read; only
@@ -34,31 +37,28 @@ export function useTodayFeed({ withAci = false } = {}) {
   const fetchedWiki = useRef(new Set())
   const { user } = useAuth()
   const [tab, setTab] = useState('global')
-  const [followedIds, setFollowedIds] = useState([])
-  const [followedHandles, setFollowedHandles] = useState([])
+  // Both lists hold { owner, value }, so one viewer's follows never count for another.
+  const [followedNodes, setFollowedNodes] = useState(null)
+  const [followedPeople, setFollowedPeople] = useState(null)
+  const viewer = user?.id ?? null
+  const followedIds = ownedValue(followedNodes, viewer, NONE)
+  const followedHandles = ownedValue(followedPeople, viewer, NONE)
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (!user) { setFollowedIds([]); return }
-    // Journal follows (Task D): RLS returns only the viewer's own rows, so this
-    // is the set of nodes whose journal activity belongs in the Following feed.
-    supabase.from('journal_follows').select('node_id')
-      .then(({ data }) => setFollowedIds((data || []).map(r => r.node_id)))
-  }, [user])
+  // Journal follows (Task D): RLS returns only the viewer's own rows, so this
+  // is the set of nodes whose journal activity belongs in the Following feed.
+  useEffect(() => startOwnedLoad(
+    user?.id ?? null,
+    () => loadFollowedNodeIds(supabase),
+    setFollowedNodes,
+  ), [user])
 
   // Followed Listeners (people) → their handles, to surface their Listens in the
   // Following feed alongside followed places.
-  useEffect(() => {
-    async function loadFollowedListeners() {
-      if (!user) { setFollowedHandles([]); return }
-      const { data } = await supabase.from('listener_follows').select('followed_id')
-      const ids = (data || []).map(r => r.followed_id)
-      if (ids.length === 0) { setFollowedHandles([]); return }
-      const { data: ls } = await supabase.from('listeners').select('handle').in('id', ids)
-      setFollowedHandles((ls || []).map(l => l.handle).filter(Boolean))
-    }
-    loadFollowedListeners()
-  }, [user])
+  useEffect(() => startOwnedLoad(
+    user?.id ?? null,
+    isCurrent => loadFollowedHandles(supabase, isCurrent),
+    setFollowedPeople,
+  ), [user])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
