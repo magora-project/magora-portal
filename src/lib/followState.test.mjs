@@ -58,6 +58,14 @@ test('a null owner loads nothing', async () => {
   assert.doesNotThrow(cancel)
 })
 
+test('a load starts at once and is told when it is cancelled', () => {
+  let isCurrent = null
+  const cancel = startOwnedLoad('a', fn => { isCurrent = fn; return deferred().promise }, () => {})
+  assert.equal(isCurrent(), true)
+  cancel()
+  assert.equal(isCurrent(), false)
+})
+
 test('sign-out while a load is pending drops the late result', async () => {
   const d = deferred()
   const r = recorder()
