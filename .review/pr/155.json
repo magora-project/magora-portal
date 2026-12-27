@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "pr": 155,
+  "slots": [
+    {
+      "bot": "codex",
+      "status": "covered",
+      "by": "codex-comment:8127515374@df20b2f5f83d"
+    }
+  ],
+  "findings": [],
+  "reclassified": [],
+  "writtenAt": "2026-12-27T18:35:09.668Z"
+}
