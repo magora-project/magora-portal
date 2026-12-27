@@ -542,6 +542,15 @@ test('an unreadable node detection is 404, signed in or not', async () => {
   }
 })
 
+test('only mobile: true asks for a preview', () =>
+  withFetch([], async (seen, calls) => {
+    for (const mobile of ['true', 1, [], {}, false, null]) {
+      const out = await post({ ...PREVIEW, mobile }, SIGNED_IN)
+      assert.deepEqual(out, { status: 400, body: { error: 'kind or mobile required' } }, JSON.stringify(mobile))
+    }
+    assert.equal(calls.length, 0)
+  }))
+
 test('a body with neither kind nor mobile is 400', () =>
   withFetch([], async (seen, calls) => {
     for (const body of [{ species_name: 'American Robin', location: 'x' }, { detection_id: 'd1' }, { ...PREVIEW, mobile: false }]) {

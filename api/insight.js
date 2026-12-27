@@ -519,7 +519,7 @@ export default async function handler(req, res) {
   const body = req.body !== null && typeof req.body === 'object' ? req.body : {}
   let out
   if ('kind' in body) out = await insightForKind(body, req)
-  else if (body.mobile) out = await insightFromCaller(body, req)
+  else if (body.mobile === true) out = await insightFromCaller(body, req)
   else out = { status: 400, body: { error: 'kind or mobile required' } }
   return res.status(out.status).json(out.body)
 }
