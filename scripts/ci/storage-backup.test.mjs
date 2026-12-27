@@ -50,7 +50,8 @@ else if (cmd === 'copy') process.exit(STUB_COPY && target === 'supabase:' + STUB
 else if (cmd === 'check') console.error('NOTICE: 0 differences found')
 else if (cmd === 'rcat') { fs.writeFileSync(file, fs.readFileSync(0)); process.exit(STUB_RCAT === 'fail' ? 1 : 0) }
 else if (cmd === 'cat') {
-  if (STUB_CAT === 'fail') process.exit(1)
+  // The right content with a failing exit, so only the exit status can fail the run.
+  if (STUB_CAT === 'fail') { fs.writeSync(1, fs.readFileSync(file)); process.exit(1) }
   if (STUB_CAT === 'empty') process.exit(0)
   process.stdout.write(STUB_CAT === 'other' ? '9999\\n' : fs.readFileSync(file))
 } else { console.error('stub: unexpected ' + argv.join(' ')); process.exit(99) }
@@ -65,8 +66,9 @@ function run({ runId = '4242', stub = {}, markerToday = false } = {}) {
     writeFileSync(join(dir, 'bin', 'rclone'), STUB); chmodSync(join(dir, 'bin', 'rclone'), 0o755)
     writeFileSync(join(dir, 'step.sh'), step.script); writeFileSync(join(dir, 'log'), '')
     // The date is taken before and after, and either is accepted, so a run across midnight UTC holds.
+    // For the same reason an existing marker is seeded for the next day too.
     const before = utcToday()
-    if (markerToday) writeFileSync(join(dir, 'complete', before), '1\n')
+    if (markerToday) for (const d of [before, new Date(Date.now() + 864e5).toISOString().slice(0, 10)]) writeFileSync(join(dir, 'complete', d), '1\n')
     const env = { PATH: `${join(dir, 'bin')}${delimiter}${process.env.PATH}`, STUB_DIR: dir, R2_BUCKET: 'bkt', ...stub }
     if (runId !== null) env.GITHUB_RUN_ID = runId
     const r = spawnSync('bash', ['-e', join(dir, 'step.sh')], { env, encoding: 'utf8', timeout: 30000 })

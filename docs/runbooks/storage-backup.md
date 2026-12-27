@@ -50,8 +50,8 @@ object again under a new name.
   night's prefix.
 - A run that fails at the marker step (`rclone rcat`, or `complete/<date> did not read back as this run's
   id`) may still have stored the marker. The job writes a marker only after every bucket passed its checks,
-  so that prefix is complete and a restore may use it. A same-day re-run then finds the marker, copies
-  nothing and exits 0 with the warning.
+  so if `complete/<date>` exists, that prefix is complete and a restore may use it, and a same-day re-run
+  copies nothing and exits 0 with the warning. If it does not exist, a restore does not use that date.
 
 ## Operator setup (once)
 
@@ -107,8 +107,8 @@ The job runs the same count on each bucket before copying it, and fails a bucket
 `hashes could not be checked`. That match is checked against rclone 1.60 (Ubuntu 24.04's package), so
 the job refuses to run on any other rclone version; after a runner or package change, re-check the
 two patterns against the new version's `fs/operations/check.go` and move the pin. The R2 remote sets
-`no_head` because rclone 1.60 follows each upload with a HEAD for the returned version ID, which R2
-answers with `501 NotImplemented` (#143). The copies are verified by the check and the MD5 comparison
+`no_head` because rclone 1.60 follows each upload with a HEAD for the returned version ID, and R2
+uploads then failed with `501 NotImplemented` (#143). The copies are verified by the check and the MD5 comparison
 described here, and the marker by reading it back; the setting can go when the pin moves to 1.61 or later. After the check it lists the R2 copy's
 MD5s and the bucket's again, and requires that neither lacks an MD5 and that every path on both
 sides has the same MD5, since `rclone check` passes a comparison it could only make by size. Any
@@ -185,9 +185,10 @@ GUARD
 4. Pick `<YYYY-MM-DD>`: a date that has a completion marker `complete/<date>` and a matching
    `nightly/<date>/` prefix, never just the newest prefix. The job writes the marker only after every
    bucket's copy and check passed, under the date of the prefix it actually wrote. A night whose copy or
-   check failed can leave a partial prefix and no marker. A night whose final marker write failed
-   leaves a complete prefix with no marker; it is still not used, because without the marker the
-   prefix cannot be told apart from a partial one. Markers never expire, but the lifecycle rule deletes `nightly/`
+   check failed can leave a partial prefix and no marker. A night that failed at the
+   final marker step leaves a complete prefix, and the marker may or may not have been stored. If it
+   was, the date can be used; if not, it is not used, because without the marker the prefix cannot be
+   told apart from a partial one. Markers never expire, but the lifecycle rule deletes `nightly/`
    objects after 14 days, so the list keeps only dates less than 13 days old (UTC calendar days) and
    leaves a day's margin for the restore itself. This lists the marked dates that have a prefix and are
    less than 13 days old, oldest first; pick one of them. If nothing prints (it then exits non-zero),

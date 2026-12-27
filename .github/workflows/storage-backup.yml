@@ -63,9 +63,9 @@ jobs:
           RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           RCLONE_CONFIG_R2_NO_CHECK_BUCKET: 'true'
-          # rclone 1.60 follows each upload with a HEAD for the version ID the upload returned, and R2
-          # answers that with 501 (#143). Skip that HEAD: the check and MD5 comparison below verify the
-          # copies, and the marker is read back. This can go when the rclone pin moves to 1.61 or later.
+          # rclone 1.60 follows each upload with a HEAD for the version ID the upload returned, and
+          # uploads to R2 then failed with 501 (#143). Skip that HEAD: the check and MD5 comparison below
+          # verify the copies, and the marker is read back. This can go when the rclone pin moves to 1.61 or later.
           RCLONE_CONFIG_R2_NO_HEAD: 'true'
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
         run: |
