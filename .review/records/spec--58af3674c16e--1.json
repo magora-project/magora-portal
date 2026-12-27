@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "type": "spec",
+  "slot": "spec",
+  "input": {
+    "kind": "blob",
+    "identity": "58af3674c16e20588d0d69ae5462a57269a2075f",
+    "path": "docs/superpowers/specs/2026-12-26-ondemand-endpoint-bounds-design.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "fail",
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "P2",
+      "summary": "A report whose data is read before the period ends but whose narration and save finish afterward receives the RPC's post-end generated_at timestamp, so this condition permanently accepts its partial contents and the cron never performs the promised rebuild.",
+      "file": "docs/superpowers/specs/2026-12-26-ondemand-endpoint-bounds-design.md",
+      "line": 65
+    }
+  ],
+  "supersedes": null,
+  "createdAt": "2026-12-27T05:28:44.806Z"
+}

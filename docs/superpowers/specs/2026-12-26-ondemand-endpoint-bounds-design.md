@@ -70,6 +70,13 @@ Otherwise the report is rebuilt. `set_node_report` upserts on `(node_id, cadence
 sets `generated_at` to now, so no migration is needed. The cron then replaces a partial report the
 first time it runs after the period ends.
 
+**A build that crosses the end is not saved.** `generated_at` is the time of the save, not of the
+reads, so a build that read its data before `window.end` and saved after it would look complete while
+missing the last detections. The generator therefore notes the time before its first data read. If
+that time is before `window.end`, it saves only when, just before the save, more than 5 minutes remain
+until `window.end`. Otherwise it returns the report unsaved. The 5 minutes covers a slow save and a
+clock difference between Vercel and the database. A build that starts at or after the end always saves.
+
 - `window.end` comes from the same resolvers that produce `period_key`
   (`resolveDailyWindow`, `resolveSeasonalWindow`, `resolveAnnualWindow`), never a second calculation.
 - The 6 hours is a named constant beside the report code. It equals the pulse TTL today but is not
@@ -154,7 +161,7 @@ for any non-200, so a 429 needs no client change.
 
 - Simultaneous misses on one key can each pay for a call.
 - Results that are never stored are paid for again on each request: a model error, an empty reply, a
-  failed save. A quiet pulse window is regenerated each time, using only free sources.
+  failed save, or a report built in the last minutes of its period (§3.2). A quiet pulse window is regenerated each time, using only free sources.
 - Past reports can be requested one by one. Each is stored, so the total is bounded by nodes and by
   periods that have detections.
 - Someone with many free accounts can generate insights on their own notes. Only the per-address
@@ -176,7 +183,10 @@ Network calls are stubbed, and an unexpected host fails the test, as in `api/ins
 - **Report freshness,** with a fixed clock, for daily, seasonal and annual: partial row under 6 hours
   is served; partial row over 6 hours is rebuilt; partial row after the period's end is rebuilt even
   when under 6 hours old; a row generated exactly at the end is served; an inactive node's partial row
-  is served; an unknown node with no row makes no model call.
+  is served; an unknown node with no row makes no model call. For the save rule, with the clock moved
+  during the model call: started before the end and finishing after it, or within 5 minutes of it,
+  returns the report and calls no RPC; started before the end with more than 5 minutes left saves;
+  started exactly at the end saves.
 - **Report dates:** `2026-02-30`, the 6-digit-year form, `2026-1-5`, a number and an array return 400
   with no fetch; each valid form passes for its cadence, and a season key fails for `daily`.
 - **Insight:** each of the three routes makes no Anthropic, eBird, Nominatim or iNaturalist call
