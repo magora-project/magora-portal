@@ -250,6 +250,20 @@ for (const [name, handler] of HANDLERS) {
     }))
 }
 
+test('a stored pulse is reused for exactly 6 hours', async () => {
+  for (const [hoursAgo, reused] of [[6, true], [6 + 1 / 3600, false]]) {
+    await withFetch([
+      ['pulses?', [storedRow('current', 0.4, hoursAgo)]],
+      ...withLeftover.slice(1),
+    ], async calls => {
+      const res = await post(HANDLERS[0][1], { node_id: ID })
+      assert.equal(res.statusCode, 200, JSON.stringify(res.payload))
+      assert.equal(res.payload.pulse.pulse_id === 'current', reused, `${hoursAgo} hours old`)
+      assert.equal(upserts(calls).length > 0, !reused, `${hoursAgo} hours old`)
+    })
+  }
+})
+
 test('pulseBatch keeps its window', () =>
   withFetch(routesFor([NODE]), async calls => {
     const window = { start: '2026-12-25T00:00:00.000Z', end: '2026-12-26T00:00:00.000Z' }

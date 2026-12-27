@@ -58,9 +58,10 @@ export function maySaveReport(startedAt, windowEnd, now) {
  * @param {"daily"|"seasonal"|"annual"} cadence
  * @param {string} [dateOrKey]  period_key or a reference date; defaults to the current period
  * @param {string} [voice]      report voice (default 'node')
- * @returns {Promise<{ periodKey:string, report:object|null, error?:string, cached?:boolean }>}
+ * @returns {Promise<{ periodKey:string, report:object|null, error?:string, cached?:boolean, nodeUnread?:boolean }>}
  *   report=null => nothing authored (not cached): a quiet period, or no stored narrative and a node
- *   that is inactive, unknown or unreadable. error set => generation failed.
+ *   that is inactive, unknown or unreadable. error set => generation failed. nodeUnread => the node was
+ *   unknown or unreadable, so nothing could be authored.
  */
 export async function generateReportForNode(nodeId, cadence, dateOrKey, voice = 'node') {
   // Latitude is needed only to NAME the season by hemisphere; daily/annual don't need it.
@@ -76,7 +77,12 @@ export async function generateReportForNode(nodeId, cadence, dateOrKey, voice = 
     cached: true,
     report: { payload: cached.payload, narrative: cached.narrative, voice: cached.voice, model: cached.model, cached: true },
   })
-  if (isReportCurrent(cached, window.end, Date.now())) return served()
+  // A node that could not be read is reported to the caller: nothing can be rebuilt for it, and a
+  // season named without its latitude may be the other hemisphere's.
+  const unread = (node) => (node ? {} : { nodeUnread: true })
+  if (isReportCurrent(cached, window.end, Date.now())) {
+    return { ...served(), ...(seasonalRead ? unread(seasonalRead.node) : {}) }
+  }
 
   // Cache miss — but only a node known to be active may author anything new. One that has STOPPED
   // LISTENING simply stops adding days it did not witness, and an unknown node or a failed node read
@@ -90,11 +96,11 @@ export async function generateReportForNode(nodeId, cadence, dateOrKey, voice = 
   // is triggered from.
   //
   // With nothing stored it returns the same quiet `report: null` a genuinely uneventful period
-  // returns, so every caller already handles it — the cron counts it as `quiet`, the UI shows its
-  // calm empty state.
+  // returns, so every caller already handles it — the cron counts it as `quiet` (or as an error when
+  // the node could not be read), the UI shows its calm empty state.
   const { node } = seasonalRead ?? (await nodeCoords(nodeId))
   if (!node?.is_active) {
-    return hasNarrative(cached) ? served() : { periodKey, report: null }
+    return { ...(hasNarrative(cached) ? served() : { periodKey, report: null }), ...unread(node) }
   }
 
   // Miss / stale: build the grounded payload, then narrate on the report tier (Sonnet).

@@ -3,7 +3,7 @@ import { isHiddenSpecies } from './hiddenSpecies.js'
 
 // Request bodies for /api/insight. The server reads a public row by `kind` and `id`, generates the
 // insight from the database and stores it. The fields below are used only when the server cannot use
-// the public row (such as an owner's private Journal Listen), and only for a signed-in user: it
+// the public row (a failed read, or a Listen no longer public), and only for a signed-in user: it
 // generates from them and saves nothing.
 const confident = list => (list || []).filter(s => s.confidence >= MIN_CONFIDENCE && !isHiddenSpecies(s.common_name))
 

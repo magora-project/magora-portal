@@ -521,7 +521,7 @@ test('no species, nearby found', () =>
 
 test('a signed-in body with no timestamp is 400', () =>
   withFetch([], async (seen, calls) => {
-    const { detected_at, ...body } = PREVIEW
+    const { detected_at, ...body } = PREVIEW // eslint-disable-line no-unused-vars
     const out = await post(body, SIGNED_IN)
     assert.deepEqual(out, { status: 400, body: { error: 'detected_at is not an ISO-8601 timestamp' } })
     assert.deepEqual(paidCalls(calls), [])
