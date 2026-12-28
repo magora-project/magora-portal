@@ -96,11 +96,12 @@ const QUERIES = [
 
 // api/_report/payload.js detectionRows(), 100 pages into the largest node's year.
 const REPORT_NODES = [300_000, 170_000, 30_000] // detections per node, over 300 days
+const daysAgo = (days) => new Date(Date.now() - days * 86400_000).toISOString()
 const REPORT_QUERY = { name: 'long report page', rows: [1000, 1000], sql: postgrest(`
     select public.detections.species_name, public.detections.confidence, public.detections.detected_at
     from public.detections
     where ${NOT_QUARANTINED} and public.detections.node_id = '${nodeId(1)}' and ${CONFIDENT}
-      and public.detections.detected_at >= now() - interval '365 days' and public.detections.detected_at < now()
+      and public.detections.detected_at >= '${daysAgo(365)}' and public.detections.detected_at < '${daysAgo(0)}'
     order by public.detections.detected_at asc limit 1000 offset 100000`) }
 
 // ── Reading a plan (EXPLAIN's JSON) ──────────────────────────────────────────

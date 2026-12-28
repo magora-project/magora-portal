@@ -124,7 +124,14 @@ export default async function handler(req, res) {
     return noAnswer(res, caller.userId, e?.name) // its message can quote a header
   }
 
-  const data = await upstream.json().catch(() => ({}))
+  let data
+  try {
+    data = await upstream.json()
+  } catch (e) {
+    // The answer stopped partway, whatever its status. Only a complete answer that is not JSON goes on.
+    if (!(e instanceof SyntaxError)) return noAnswer(res, caller.userId, e?.name)
+    data = {}
+  }
   if (!upstream.ok) {
     // Log upstream detail server-side; return the message without echoing internals.
     console.error('register-node: provision-node failed', upstream.status, data?.error)
@@ -134,7 +141,7 @@ export default async function handler(req, res) {
     return res.status(upstream.status).json({ error: data?.error || 'Provisioning failed' })
   }
 
-  // A success whose body was cut off or is not the credentials. The wizard could do nothing with it.
+  // A success that does not hold the credentials. The wizard could do nothing with it.
   if (!data?.node_id) return noAnswer(res, caller.userId, 'success without a node id')
 
   // Waited for: work left running after the response may be cut off.

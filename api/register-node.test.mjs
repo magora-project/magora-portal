@@ -203,7 +203,9 @@ const untilAborted = ({ signal }) => new Promise((_, reject) => {
 for (const [what, provision, why] of [
   ['a request that fails', () => { throw new TypeError(`bad header value: ${ENV.PROVISION_SECRET}`) }, 'TypeError'],
   ['a request that is never answered', untilAborted, 'TimeoutError'],
-  ['a body that never arrives', init => ({ ok: true, status: 200, json: () => untilAborted(init) }), 'success without a node id'],
+  ['a body that never arrives', init => ({ ok: true, status: 200, json: () => untilAborted(init) }), 'TimeoutError'],
+  ['an error whose body never arrives', init => ({ ok: false, status: 500, json: () => untilAborted(init) }), 'TimeoutError'],
+  ['an answer cut off partway', () => ({ ok: false, status: 429, json: async () => { throw new TypeError('terminated') } }), 'TypeError'],
   ['a success without a node id', () => reply(200, { email: CREDENTIALS.email }), 'success without a node id'],
   ['a success of null', () => reply(200, null), 'success without a node id'],
   ['a success that is not JSON', () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('bad JSON') } }), 'success without a node id'],
@@ -235,6 +237,7 @@ test('other upstream failures send no alert', async t => {
     [reply(401, { error: 'Unauthorized' }), 500, 'Registration is not configured'],
     [reply(500, { error: 'Provisioning failed' }), 500, 'Provisioning failed'],
     [reply(503, { code: 'BOOT_ERROR', message: 'internal detail' }), 503, 'Provisioning failed'],
+    [{ ok: false, status: 502, json: async () => { throw new SyntaxError('an HTML page') } }, 502, 'Provisioning failed'],
   ]) {
     await withFetch(signedIn, async calls => {
       assertRefused(await post({ headers: SIGNED_IN }), status, error, calls, [AUTH, NODES, PROVISION])
