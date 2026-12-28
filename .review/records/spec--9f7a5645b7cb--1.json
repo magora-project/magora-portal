@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "type": "spec",
+  "slot": "spec",
+  "input": {
+    "kind": "blob",
+    "identity": "9f7a5645b7cb482122d613766872bf651eff9749",
+    "path": "docs/superpowers/specs/2026-12-27-journal-late-reads-design.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "fail",
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "P2",
+      "summary": "The route accepts arbitrary handle segments, so `/journal/me:<current-user-id>` collides with `/journal/me`'s proposed key; navigating between them preserves the instance and allows a pending claim to navigate after the user leaves `/journal/me`, contrary to §4.3.",
+      "file": "docs/superpowers/specs/2026-12-27-journal-late-reads-design.md",
+      "line": 60
+    }
+  ],
+  "supersedes": null,
+  "createdAt": "2026-12-28T00:59:17.802Z"
+}

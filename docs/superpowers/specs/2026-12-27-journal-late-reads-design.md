@@ -56,9 +56,10 @@ One `JournalPage` instance serves every `/journal/:handle`, and its reads do not
 ### 4.1 One instance per journal
 
 The current component becomes `Journal`, not exported. The default export `JournalPage` is a wrapper that
-reads the handle and the user, and renders `<Journal key={…} />`. The key is the lowercased handle, except
-that for the handle `me` it is `me:` followed by the user id, or by nothing when signed out. Handles contain
-only `a-z`, `0-9` and `_`, so the two forms cannot collide.
+reads the handle and the user, and renders `<Journal key={…} />`. For the handle `me` the key is `me:`
+followed by the user id, or by nothing when signed out. For any other handle it is `handle:` followed by the
+lowercased handle. Both forms have a prefix because the address can hold any text, not only a valid handle:
+without one, `/journal/me:<user id>` would share a key with `/journal/me`.
 
 A change of user on another person's journal does not change the key: the journal is the same, and the
 follow state is already labelled with its viewer.
