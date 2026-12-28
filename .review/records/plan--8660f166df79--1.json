@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "type": "plan",
+  "slot": "plan",
+  "input": {
+    "kind": "blob",
+    "identity": "8660f166df792e643cc70c22e2b8f7789ff2b4ee",
+    "path": "docs/superpowers/plans/2026-12-27-node-registration-guardrails.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "fail",
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "P2",
+      "summary": "The test expects V’s node ID, but claim_node_insights returns detection IDs, so it will reject the correct implementation unless it asserts the visible detection’s ID instead.",
+      "file": "docs/superpowers/plans/2026-12-27-node-registration-guardrails.md",
+      "line": 70
+    },
+    {
+      "id": "F2",
+      "severity": "P2",
+      "summary": "The required EXPLAIN output omits Result expressions without VERBOSE, so the script cannot identify hidden_node_ids inside its InitPlan as instructed.",
+      "file": "docs/superpowers/plans/2026-12-27-node-registration-guardrails.md",
+      "line": 143
+    },
+    {
+      "id": "F3",
+      "severity": "P2",
+      "summary": "Passing an AbortSignal and mocking an abort rejection does not verify the promised three-second timeout, so these tests pass even when a slow webhook indefinitely delays delivery of the credentials.",
+      "file": "docs/superpowers/plans/2026-12-27-node-registration-guardrails.md",
+      "line": 212
+    }
+  ],
+  "supersedes": null,
+  "rev": "fcb4d10e6b9c5c7d3d8afa306e76cca530292fdb",
+  "tasks": [
+    "T1",
+    "T2",
+    "T3",
+    "T4",
+    "T5",
+    "T6"
+  ],
+  "createdAt": "2026-12-27T22:41:42.276Z"
+}

@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "type": "plan",
+  "slot": "plan",
+  "input": {
+    "kind": "blob",
+    "identity": "39fc41a0f15ef9eb476cf41603d2209e41c2dbb7",
+    "path": "docs/superpowers/plans/2026-12-27-node-registration-guardrails.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [],
+  "supersedes": "plan--49dc813de845--1",
+  "rev": "c649e07020c81ad648d90e676b0c741caa850e88",
+  "tasks": [
+    "T1",
+    "T2",
+    "T3",
+    "T4",
+    "T5",
+    "T6"
+  ],
+  "createdAt": "2026-12-28T05:04:55.338Z"
+}

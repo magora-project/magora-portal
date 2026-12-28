@@ -9,8 +9,12 @@
 // `[node ops]` prefix keeps liveness alerts attributable and separate from `[pulse ops]`.
 // A failed or unconfigured webhook never breaks a detector run.
 
+// How long to wait for Slack. Registration waits for its alert, so a slow webhook must not hold it up.
+export const ALERT_TIMEOUT_MS = 3000
+
 /**
- * Post a plain operator alert to Slack if SLACK_WEBHOOK_URL is configured.
+ * Post a plain operator alert to Slack if SLACK_WEBHOOK_URL is configured. Never rejects. Do not log
+ * `error`: it can quote the webhook's address, which is a secret.
  * @param {string} text  a terse ops fact (not prose)
  */
 export async function postOperatorAlert(text) {
@@ -21,6 +25,7 @@ export async function postOperatorAlert(text) {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ text: `[node ops] ${text}` }),
+      signal: AbortSignal.timeout(ALERT_TIMEOUT_MS),
     })
     return { ok: res.ok }
   } catch (e) {
@@ -42,5 +47,33 @@ export function summarizeTransition({ nodeName, status, gapSeconds, expectedInte
   const cad = expectedInterval ? `${Math.round(expectedInterval)}s cadence` : 'cadence n/a'
   const verb = status === 'offline' ? 'went DARK' : 'is back ONLINE'
   const base = wasBaseline ? ' (first observation)' : ''
-  return `${nodeName} ${verb}${base}: gap ${mins}min, ${cad}`
+  return `${slackName(nodeName)} ${verb}${base}: gap ${mins}min, ${cad}`
+}
+
+// Slack reads <...> as a link or a mention, and & as the start of an escape.
+const SLACK_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;' }
+const escapeSlack = value => String(value).replace(/[&<>]/g, char => SLACK_ESCAPES[char])
+
+// A name is whatever the registrant typed. Without backticks it cannot show as code, so it cannot pass
+// for the command that an operator copies from an alert.
+const slackName = name => escapeSlack(name).replaceAll('`', "'")
+
+/**
+ * A newly registered node, with the command that hides it (docs/runbooks/hide-node.md). The registrant
+ * chose the name, so the command holds only the node id.
+ * @param {Object} p
+ * @param {string} p.name
+ * @param {number} p.lat
+ * @param {number} p.lon
+ * @param {string} p.nodeUrl  the node's page
+ * @param {string} p.ownerId  the account that registered it
+ * @param {string} p.nodeId
+ */
+export function summarizeRegistration({ name, lat, lon, nodeUrl, ownerId, nodeId }) {
+  return [
+    `New node, named by its registrant "${slackName(name)}", at ${escapeSlack(lat)}, ${escapeSlack(lon)}`,
+    escapeSlack(nodeUrl),
+    `Registered by account ${escapeSlack(ownerId)}`,
+    `To hide it: \`select public.hide_node('${escapeSlack(nodeId)}', 'reason');\``,
+  ].join('\n')
 }

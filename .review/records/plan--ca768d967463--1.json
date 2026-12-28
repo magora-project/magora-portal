@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "type": "plan",
+  "slot": "plan",
+  "input": {
+    "kind": "blob",
+    "identity": "ca768d967463135e983e73bcd1e61c1a90500ea5",
+    "path": "docs/superpowers/plans/2026-12-27-node-registration-guardrails.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "fail",
+  "findings": [
+    {
+      "id": "ref-1",
+      "severity": "P1",
+      "summary": "T7 line 259: untyped Files line \"- [ ] **Step 1: Check** that production runs the new `provision-node` (Task 6 step 4 is recorded on this PR). Otherwise stop: previews would have no limit.\"; write \"- existing|create|modify|delete|command: `value`\"",
+      "file": "docs/superpowers/plans/2026-12-27-node-registration-guardrails.md"
+    },
+    {
+      "id": "ref-2",
+      "severity": "P1",
+      "summary": "T7 line 260: untyped Files line \"- [ ] **Step 2: Change the test first:** remove the two `recentNodeCount` tests and the nodes read from the allowed URLs. Run it. Expected: FAIL, an unexpected nodes read.\"; write \"- existing|create|modify|delete|command: `value`\"",
+      "file": "docs/superpowers/plans/2026-12-27-node-registration-guardrails.md"
+    },
+    {
+      "id": "ref-3",
+      "severity": "P1",
+      "summary": "T7 line 261: untyped Files line \"- [ ] **Step 3: Remove** `recentNodeCount`, `RATE_WINDOW_DAYS`, `RATE_LIMIT` and their comment. Run it. Expected: PASS.\"; write \"- existing|create|modify|delete|command: `value`\"",
+      "file": "docs/superpowers/plans/2026-12-27-node-registration-guardrails.md"
+    },
+    {
+      "id": "ref-4",
+      "severity": "P1",
+      "summary": "T7 line 262: untyped Files line \"- [ ] **Step 4: Commit** (`refactor(register): drop the endpoint's node count, the database enforces it`)\"; write \"- existing|create|modify|delete|command: `value`\"",
+      "file": "docs/superpowers/plans/2026-12-27-node-registration-guardrails.md"
+    },
+    {
+      "id": "F1",
+      "severity": "P2",
+      "summary": "Setting maxLength={60} counts UTF-16 code units rather than the promised Unicode code points, so the wizard rejects valid names containing supplementary characters (for example, 31 bird emoji); use code-point-aware validation and test that boundary.",
+      "file": "docs/superpowers/plans/2026-12-27-node-registration-guardrails.md",
+      "line": 232
+    }
+  ],
+  "supersedes": "plan--39fc41a0f15e--1",
+  "rev": "c649e07020c81ad648d90e676b0c741caa850e88",
+  "tasks": [
+    "T1",
+    "T2",
+    "T3",
+    "T4",
+    "T5",
+    "T6",
+    "T7"
+  ],
+  "createdAt": "2026-12-28T17:16:38.515Z"
+}

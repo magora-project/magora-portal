@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "type": "spec",
+  "slot": "spec",
+  "input": {
+    "kind": "blob",
+    "identity": "614ae4f73bbbdf7a968cb6107b321c32206dfc7c",
+    "path": "docs/superpowers/specs/2026-12-27-node-registration-guardrails-design.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "fail",
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "P2",
+      "summary": "Leaving set_node_banner unchanged lets a steward retrieve a hidden node's complete row through its SECURITY DEFINER return value, contradicting §3.2's promise that the steward cannot see hidden nodes.",
+      "file": "docs/superpowers/specs/2026-12-27-node-registration-guardrails-design.md",
+      "line": 92
+    },
+    {
+      "id": "F2",
+      "severity": "P2",
+      "summary": "If register_node commits but its response is lost, deleting the auth user does not remove the nodes row (nodes.id has no auth.users foreign key), leaving a public, quota-consuming node without returned credentials and violating the promised no-node-on-error behavior; the design needs reconciliation for an uncertain commit outcome.",
+      "file": "docs/superpowers/specs/2026-12-27-node-registration-guardrails-design.md",
+      "line": 144
+    }
+  ],
+  "supersedes": null,
+  "createdAt": "2026-12-27T22:31:17.168Z"
+}
