@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "type": "prepush",
+  "slot": "completeness",
+  "input": {
+    "kind": "pr",
+    "identity": "8b58b7fe6462ce493a76bb7321062cf2161ccafc",
+    "mergeBase": "e835962046587ac7300a9cca733292b4468a2da5",
+    "head": "adccd3014e5d88f5fbfa7213694e78f66a73c875"
+  },
+  "reviewer": {
+    "vendor": "google",
+    "model": "gemini-3.1-pro-preview"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [],
+  "supersedes": null,
+  "createdAt": "2026-12-28T17:43:10.500Z"
+}
