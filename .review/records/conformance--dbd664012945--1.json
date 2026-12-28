@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "type": "conformance",
+  "slot": "conformance",
+  "input": {
+    "kind": "pr",
+    "identity": "dbd66401294505d9699c031a46094da222d38625",
+    "mergeBase": "d9fb71d8fc4d958e66639dcadc2395532bde7efd",
+    "head": "3acaf0464aafa9ef26df28daf6cba48105092e83"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [
+    {
+      "id": "D11",
+      "severity": "P3",
+      "summary": "D11: Task 1 specifies seven tests; the diff adds an eighth, 'a second read drops the first without its cancel being called', a harmless improvement that independently verifies cancellation by read().",
+      "file": "src/lib/followState.test.mjs",
+      "line": 258
+    }
+  ],
+  "supersedes": null,
+  "conformance": {
+    "tasks": [
+      "T1",
+      "T2"
+    ],
+    "deviations": [
+      "D11"
+    ],
+    "commands": [
+      {
+        "cmd": "node src/lib/followState.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "npm test",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run lint:ratchet",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run build",
+        "exit": 0
+      },
+      {
+        "cmd": "node scripts/visual/compare.mjs build --here --out .visual/journal",
+        "exit": 0
+      },
+      {
+        "cmd": "node scripts/visual/compare.mjs capture --dist .visual/journal/dist --out .visual/journal/shots --brand current",
+        "exit": 0
+      },
+      {
+        "cmd": "node scripts/visual/compare.mjs diff .visual/base/shots-a .visual/journal/shots",
+        "exit": 0
+      }
+    ],
+    "plan": {
+      "path": "docs/superpowers/plans/2026-12-27-journal-late-reads.md",
+      "blob": "76814ccc8a671db6dd55ba0141c96a356735010e"
+    }
+  },
+  "createdAt": "2026-12-28T04:54:57.719Z"
+}
