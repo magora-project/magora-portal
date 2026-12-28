@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "type": "plan",
+  "slot": "plan",
+  "input": {
+    "kind": "blob",
+    "identity": "76814ccc8a671db6dd55ba0141c96a356735010e",
+    "path": "docs/superpowers/plans/2026-12-27-journal-late-reads.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [],
+  "supersedes": null,
+  "rev": "d9fb71d8fc4d958e66639dcadc2395532bde7efd",
+  "tasks": [
+    "T1",
+    "T2"
+  ],
+  "createdAt": "2026-12-28T01:03:48.012Z"
+}
