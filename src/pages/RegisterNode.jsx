@@ -1,21 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
-
-// Order and labels track the promoted build in BUILD.md. The Zero 2W is listed but no longer
-// recommended: it has no USB-A port (the promoted USB mic needs an adapter) and thermal-throttles
-// under continuous BirdNET load. Existing nodes run it; new builders shouldn't start there.
-const HARDWARE_OPTIONS = [
-  { id: 'rpi-4', name: 'Raspberry Pi 4', sub: 'Recommended · ~$55' },
-  { id: 'rpi-3b', name: 'Raspberry Pi 3B+', sub: 'Good balance · ~$35' },
-  { id: 'rpi-zero-2w', name: 'Raspberry Pi Zero 2W', sub: 'Cheapest · needs adapter + cooling' },
-  { id: 'other', name: 'Other / custom', sub: 'Linux SBC' },
-]
-
-const HABITAT_OPTIONS = [
-  'montane-scrub', 'forest', 'grassland', 'wetland',
-  'desert', 'urban-garden', 'farmland', 'coastal', 'other'
-]
+import { HARDWARE_OPTIONS, HABITAT_OPTIONS } from '../lib/nodeOptions'
 
 const C = {
   bg: 'var(--c-forest-bg)', card: 'var(--c-forest-card)', border: 'var(--c-forest-border)',
@@ -268,7 +254,7 @@ export default function RegisterNode() {
           </div>
           <div style={field}>
             <label style={label}>Node name</label>
-            <input style={inp} placeholder="e.g. backyard-node" value={form.nodeName} onChange={e => update('nodeName', e.target.value)} />
+            <input style={inp} placeholder="e.g. backyard-node" maxLength={60} value={form.nodeName} onChange={e => update('nodeName', e.target.value)} />
           </div>
           <button style={{ ...btn, opacity: form.nodeName ? 1 : 0.5 }} onClick={() => form.nodeName && setStep(2)}>
             Continue

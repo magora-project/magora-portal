@@ -20,26 +20,35 @@
 //      migration 20260705). Here owner_id comes from the verified caller's token and any
 //      body-supplied owner_id is ignored outright.
 //
+// The registration limits are not here: the database enforces them (register_node), and provision-node
+// answers a refusal that this endpoint passes on. After a success it posts an operator alert.
+//
 // Deliberately does NOT use SUPABASE_SERVICE_ROLE_KEY: it needs no privileged read, and that
 // var is Production-only, so depending on it would break Preview deploys. The anon key is
-// sufficient — `nodes` carries a public read policy.
+// sufficient: it is used only to check the caller's session.
 
 import { verifyCaller } from './_lib/caller.js'
+import { parseRegistration } from './_lib/registration.js'
+import { postOperatorAlert, summarizeRegistration } from './_node_status/notify.js'
 
-const RATE_WINDOW_DAYS = 7
-const RATE_LIMIT = 5 // nodes per account per window
-
-// Rate limit off the existing record rather than a new counter table: a node's own row IS the
-// evidence it was provisioned. No migration, and it cannot drift out of sync with reality.
-async function recentNodeCount(url, anonKey, ownerId) {
-  const since = new Date(Date.now() - RATE_WINDOW_DAYS * 86400_000).toISOString()
-  const r = await fetch(
-    `${url}/rest/v1/nodes?owner_id=eq.${ownerId}&created_at=gte.${since}&select=id`,
-    { headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` } }
-  )
-  if (!r.ok) return null // fail open on a read hiccup; the session check is the real control
-  const rows = await r.json()
-  return Array.isArray(rows) ? rows.length : null
+// Tells the operators about a new node. The node already exists, so nothing that goes wrong here may keep
+// its credentials from the steward. The cause is not logged: it can quote the webhook's address.
+async function alertOperators(req, node, ownerId, nodeId) {
+  let sent = false
+  try {
+    const text = summarizeRegistration({
+      name: node.name,
+      lat: node.lat,
+      lon: node.lon,
+      nodeUrl: `https://${req.headers.host}/node/${nodeId}`,
+      ownerId,
+      nodeId,
+    })
+    sent = (await postOperatorAlert(text)).ok
+  } catch {
+    // Reported below, like any other alert that was not sent.
+  }
+  if (!sent) console.error('register-node: no alert sent for new node', nodeId)
 }
 
 export default async function handler(req, res) {
@@ -56,19 +65,8 @@ export default async function handler(req, res) {
   const caller = await verifyCaller(url, anonKey, req, 'Sign in to register a node')
   if (caller.error) return res.status(caller.status).json({ error: caller.error })
 
-  const recent = await recentNodeCount(url, anonKey, caller.userId)
-  if (recent !== null && recent >= RATE_LIMIT) {
-    return res.status(429).json({
-      error: `Registration limit reached (${RATE_LIMIT} nodes in ${RATE_WINDOW_DAYS} days). Get in touch if you're building more.`,
-    })
-  }
-
-  const { name, hardware_type, lat, lon, elevation_m, elevation_unit, habitat_type, species_whitelist } =
-    req.body ?? {}
-
-  if (!name || !hardware_type || lat == null || lon == null || !habitat_type) {
-    return res.status(400).json({ error: 'Missing required fields: name, hardware_type, lat, lon, habitat_type' })
-  }
+  const { error, value: node } = parseRegistration(req.body)
+  if (error) return res.status(400).json({ error })
 
   const upstream = await fetch(`${url}/functions/v1/provision-node`, {
     method: 'POST',
@@ -77,14 +75,7 @@ export default async function handler(req, res) {
       'x-provision-secret': provisionSecret,
     },
     body: JSON.stringify({
-      name,
-      hardware_type,
-      lat,
-      lon,
-      elevation_m,
-      elevation_unit,
-      habitat_type,
-      species_whitelist,
+      ...node,
       // Authoritative: the verified caller. Any owner_id in the request body is ignored.
       owner_id: caller.userId,
     }),
@@ -94,10 +85,15 @@ export default async function handler(req, res) {
   if (!upstream.ok) {
     // Log upstream detail server-side; return the message without echoing internals.
     console.error('register-node: provision-node failed', upstream.status, data?.error)
-    return res.status(upstream.status === 401 ? 500 : upstream.status).json({
-      error: upstream.status === 401 ? 'Registration is not configured' : (data?.error || 'Provisioning failed'),
-    })
+    if (upstream.status === 401) return res.status(500).json({ error: 'Registration is not configured' })
+    // A refusal has a message and a code. The platform's own errors have a code and no `error`.
+    if (data?.error && data.code) return res.status(upstream.status).json({ error: data.error, code: data.code })
+    return res.status(upstream.status).json({ error: data?.error || 'Provisioning failed' })
   }
+
+  // Waited for: work left running after the response may be cut off.
+  if (data?.node_id) await alertOperators(req, node, caller.userId, data.node_id)
+  else console.error('register-node: provision-node answered without a node id, no alert sent')
 
   // Node credentials (node_id / email / password) pass straight through to the wizard, which
   // shows them once and writes them into magora-config.json. Never logged.

@@ -1,35 +1,40 @@
-// The session check in front of node registration (spec 2026-12-26 §3.3): a missing or rejected token is
-// 401, a check that could not be made is 503, and owner_id comes from the token.
+// Node registration. The session check (spec 2026-12-26 §3.3): a missing or rejected token is 401, a check
+// that could not be made is 503, and owner_id comes from the token. Then the input check, the refusals
+// passed through and the operator alert (spec 2026-12-27 §3.6 to §3.8).
 // Run: node api/register-node.test.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import handler from './register-node.js'
 
 const ENV = {
-  VITE_SUPABASE_URL: 'https://sb.test', VITE_SUPABASE_ANON_KEY: 'anon', PROVISION_SECRET: 'provision',
+  VITE_SUPABASE_URL: 'https://sb.test', VITE_SUPABASE_ANON_KEY: 'anon', PROVISION_SECRET: 'provision-secret',
+  SLACK_WEBHOOK_URL: 'https://hooks.test/webhook-secret',
 }
 const AUTH = 'https://sb.test/auth/v1/user'
-const NODES = 'https://sb.test/rest/v1/nodes?'
 const PROVISION = 'https://sb.test/functions/v1/provision-node'
-const SIGNED_IN = { authorization: 'Bearer user-token' }
-const BODY = { name: 'Willow Creek', hardware_type: 'pi', lat: 40.1, lon: -105.2, habitat_type: 'riparian' }
+const WEBHOOK = ENV.SLACK_WEBHOOK_URL
+const SIGNED_IN = { authorization: 'Bearer user-token', host: 'portal.test' }
+const BODY = { name: 'Willow Creek', hardware_type: 'rpi-4', lat: 40.1, lon: -105.2, habitat_type: 'wetland' }
+const CREDENTIALS = { node_id: 'node-id-1', email: 'node-x@magora.internal', password: 'node-password' }
+const SECRET = /hooks\.test|webhook-secret|magora\.internal|node-password|user-token|steward@|provision-secret/
 
 const reply = (status, body) => ({ ok: status < 300, status, json: async () => body })
 
-// auth() answers the auth request. fn receives every request made. A URL outside the named ones fails
-// the test.
-function withFetch(auth, fn) {
+// auth(), provision() and webhook() answer their requests. fn receives every request made. A URL outside
+// the named ones fails the test. webhook null means SLACK_WEBHOOK_URL is not set.
+function withFetch(auth, fn, { provision = () => reply(200, CREDENTIALS), webhook = () => reply(200, 'ok') } = {}) {
   const real = globalThis.fetch
   const saved = Object.fromEntries(Object.keys(ENV).map(k => [k, process.env[k]]))
   Object.assign(process.env, ENV)
+  if (!webhook) delete process.env.SLACK_WEBHOOK_URL
   const calls = []
   const unexpected = []
   globalThis.fetch = async (url, init = {}) => {
     const u = String(url)
     calls.push({ url: u, headers: init.headers, body: init.body ? JSON.parse(init.body) : null })
     if (u === AUTH) return auth()
-    if (u.startsWith(NODES)) return reply(200, [])
-    if (u === PROVISION) return reply(200, { node_id: 'n1' })
+    if (u === PROVISION) return provision()
+    if (webhook && u === WEBHOOK) return webhook(init)
     unexpected.push(u)
     throw new Error(`unexpected fetch in test: ${u}`)
   }
@@ -110,4 +115,143 @@ test('owner_id comes from the token', () =>
     const provisioned = calls.filter(c => c.url === PROVISION)
     assert.equal(provisioned.length, 1)
     assert.equal(provisioned[0].body.owner_id, 'u1')
+  }))
+
+const signedIn = () => reply(200, { id: 'u1', email: 'steward@example.test' })
+const logged = log => log.mock.calls.map(c => c.arguments.map(String).join(' '))
+
+test('bad input is 400 and reaches nothing but the session check', async () => {
+  for (const [body, field] of [
+    [{ ...BODY, name: 'a\nb' }, 'name'],
+    [{ ...BODY, lat: 91 }, 'lat'],
+    [{ ...BODY, hardware_type: 'pi' }, 'hardware_type'],
+    [null, 'The request body'],
+  ]) {
+    await withFetch(signedIn, async calls => {
+      const res = await post({ headers: SIGNED_IN, body })
+      assert.equal(res.statusCode, 400, JSON.stringify(res.payload))
+      assert.deepEqual(Object.keys(res.payload), ['error'])
+      assert.ok(res.payload.error.startsWith(`${field} `), res.payload.error)
+      assert.deepEqual(calls.map(c => c.url), [AUTH])
+    })
+  }
+})
+
+test('provision-node gets the parsed values and the owner from the token', () =>
+  withFetch(signedIn, async calls => {
+    const body = {
+      ...BODY, name: '  Willow Creek ', elevation_m: null, elevation_unit: 'm', owner_id: 'someone-else', extra: 1,
+    }
+    assert.equal((await post({ headers: SIGNED_IN, body })).statusCode, 200)
+    const [sent] = calls.filter(c => c.url === PROVISION)
+    assert.deepEqual(sent.body, { ...BODY, elevation_m: null, elevation_unit: 'm', owner_id: 'u1' })
+    assert.equal(sent.headers['x-provision-secret'], 'provision-secret')
+  }))
+
+test('a refusal is passed through and sends no alert', async t => {
+  t.mock.method(console, 'error', () => {})
+  for (const [status, code] of [
+    [403, 'node_identity'], [403, 'account_hidden_node'], [429, 'account_limit'], [429, 'daily_limit'],
+  ]) {
+    const refusal = { error: `message for ${code}`, code }
+    await withFetch(signedIn, async calls => {
+      const res = await post({ headers: SIGNED_IN })
+      assert.equal(res.statusCode, status)
+      assert.deepEqual(res.payload, refusal)
+      assert.deepEqual(calls.map(c => c.url), [AUTH, PROVISION])
+    }, { provision: () => reply(status, refusal) })
+  }
+})
+
+// Only a refusal carries a code: a platform error's code and message stay on the server.
+test('other upstream failures send no alert', async t => {
+  t.mock.method(console, 'error', () => {})
+  for (const [answer, status, error] of [
+    [reply(401, { error: 'Unauthorized' }), 500, 'Registration is not configured'],
+    [reply(500, { error: 'Provisioning failed' }), 500, 'Provisioning failed'],
+    [reply(503, { code: 'BOOT_ERROR', message: 'internal detail' }), 503, 'Provisioning failed'],
+  ]) {
+    await withFetch(signedIn, async calls => {
+      assertRefused(await post({ headers: SIGNED_IN }), status, error, calls, [AUTH, PROVISION])
+    }, { provision: () => answer })
+  }
+})
+
+test('a new node sends one alert', () =>
+  withFetch(signedIn, async calls => {
+    const res = await post({ headers: SIGNED_IN, body: { ...BODY, name: '<!channel>' } })
+    assert.equal(res.statusCode, 200)
+    assert.deepEqual(res.payload, CREDENTIALS)
+    assert.deepEqual(calls.map(c => c.url), [AUTH, PROVISION, WEBHOOK])
+    const { text } = calls[2].body
+    for (const part of [
+      '&lt;!channel&gt;', '40.1, -105.2', 'https://portal.test/node/node-id-1', 'u1',
+      "select public.hide_node('node-id-1', 'reason');",
+    ]) assert.ok(text.includes(part), `${part} is missing from: ${text}`)
+    assert.ok(!text.includes('<!channel>'), text)
+    assert.doesNotMatch(text, SECRET)
+  }))
+
+// Such a success is answered as it came, but an alert could not name the node.
+test('a success without a node id sends no alert', async t => {
+  const log = t.mock.method(console, 'error', () => {})
+  for (const [provision, payload] of [
+    [() => reply(200, { email: CREDENTIALS.email }), { email: CREDENTIALS.email }],
+    [() => reply(200, null), null],
+    [() => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('bad JSON') } }), {}],
+  ]) {
+    log.mock.resetCalls()
+    await withFetch(signedIn, async calls => {
+      const res = await post({ headers: SIGNED_IN })
+      assert.equal(res.statusCode, 200)
+      assert.deepEqual(res.payload, payload)
+      assert.deepEqual(calls.map(c => c.url), [AUTH, PROVISION])
+    }, { provision })
+    assert.deepEqual(logged(log), ['register-node: provision-node answered without a node id, no alert sent'])
+  }
+})
+
+// Each still answers with the credentials, and logs only the node id. Returns how long it took.
+async function assertAlertFails(t, webhook, headers = SIGNED_IN) {
+  const log = t.mock.method(console, 'error', () => {})
+  // This timer also keeps Node running: the one behind AbortSignal.timeout does not.
+  let guard
+  const tooLate = new Promise((_, reject) => {
+    guard = setTimeout(() => reject(new Error('no answer after 6 s')), 6000)
+  })
+  const start = performance.now()
+  try {
+    await withFetch(signedIn, async () => {
+      const res = await Promise.race([post({ headers }), tooLate])
+      assert.equal(res.statusCode, 200)
+      assert.deepEqual(res.payload, CREDENTIALS)
+    }, { webhook })
+  } finally {
+    clearTimeout(guard)
+  }
+  const lines = logged(log)
+  assert.equal(lines.length, 1, `logged ${lines.length} lines: ${lines.join('; ')}`)
+  assert.match(lines[0], /node-id-1/)
+  assert.doesNotMatch(lines[0], SECRET)
+  return performance.now() - start
+}
+
+test('a failed alert: the webhook rejects', t =>
+  assertAlertFails(t, () => { throw new TypeError(`Failed to parse URL from ${WEBHOOK}`) }))
+
+test('a failed alert: the webhook answers 500', t => assertAlertFails(t, () => reply(500, 'error')))
+
+test('a failed alert: the webhook is not configured', t => assertAlertFails(t, null))
+
+test('a failed alert: the webhook never answers', async t => {
+  const elapsed = await assertAlertFails(t, init => new Promise((_, reject) => {
+    init.signal?.addEventListener('abort', () => reject(init.signal.reason))
+  }))
+  assert.ok(elapsed >= 2500 && elapsed < 4500, `took ${Math.round(elapsed)} ms`)
+})
+
+test('a failed alert: building it throws', t =>
+  assertAlertFails(t, () => reply(200, 'ok'), {
+    authorization: SIGNED_IN.authorization,
+    get host() { throw new Error(`${CREDENTIALS.password} ${WEBHOOK}`) },
   }))
