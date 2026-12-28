@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "type": "spec",
+  "slot": "spec",
+  "input": {
+    "kind": "blob",
+    "identity": "39a82fdce7f63c2c5c82385ed623a775d5fcfd0b",
+    "path": "docs/superpowers/specs/2026-12-27-node-registration-guardrails-design.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [],
+  "supersedes": "spec--b83093ba7988--1",
+  "createdAt": "2026-12-28T05:04:44.768Z"
+}
