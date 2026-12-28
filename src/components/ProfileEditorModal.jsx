@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { updateListener, uploadListenerAvatar } from '../lib/listener'
+import { profilePatch } from '../lib/profilePatch'
 import { setFollowsPublic } from '../lib/journalFollows'
 
 const C = {
@@ -57,16 +58,8 @@ export default function ProfileEditorModal({ onClose }) {
       }
       const uid = session.user.id
 
-      let avatar_path = listener?.avatar_path ?? null
-      if (avatar) {
-        avatar_path = await uploadListenerAvatar(uid, avatar)
-      }
-      await updateListener(uid, {
-        display_name: displayName || null,
-        bio: bio || null,
-        home_region: homeRegion || null,
-        avatar_path,
-      })
+      const uploadedAvatarPath = avatar ? await uploadListenerAvatar(uid, avatar) : null
+      await updateListener(uid, profilePatch({ displayName, bio, homeRegion }, uploadedAvatarPath))
       await refreshListener()
       onClose()
     } catch (err) {

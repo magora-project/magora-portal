@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "type": "conformance",
+  "slot": "conformance",
+  "input": {
+    "kind": "pr",
+    "identity": "82edb88a12cee8bbde5ca5c3b2d2adae00027a51",
+    "mergeBase": "c649e07020c81ad648d90e676b0c741caa850e88",
+    "head": "38cd534b0adcd17c4527bf9d60c8c10ee21ffdc8"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [],
+  "supersedes": null,
+  "conformance": {
+    "tasks": [
+      "T1"
+    ],
+    "deviations": [],
+    "commands": [
+      {
+        "cmd": "node src/lib/profilePatch.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "npm test",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run lint:ratchet",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run build",
+        "exit": 0
+      }
+    ],
+    "plan": {
+      "path": "docs/superpowers/plans/2026-12-27-profile-avatar-patch.md",
+      "blob": "5ceb1ed9b7233b94eb5bf65a10a5884b0a8628b7"
+    }
+  },
+  "createdAt": "2026-12-27T22:45:22.630Z"
+}

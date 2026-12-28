@@ -14,6 +14,25 @@ export function startOwnedLoad(owner, load, apply) {
   return () => { current = false }
 }
 
+// Tracks the pending follow read. read(owner, load) drops the pending one, starts another and returns
+// its cancel function. settle(owner, value) applies a value that has been written: it drops the pending
+// read first, because the database may have answered that read before the write.
+export function createFollowReads(apply) {
+  let cancelPending = () => {}
+  return {
+    read(owner, load) {
+      cancelPending()
+      const cancel = startOwnedLoad(owner, load, apply)
+      cancelPending = cancel
+      return cancel
+    },
+    settle(owner, value) {
+      cancelPending()
+      apply({ owner, value })
+    },
+  }
+}
+
 // The loaded value if it belongs to `owner`, otherwise `fallback`. A loaded false is a value.
 export function ownedValue(state, owner, fallback) {
   if (owner === null || state === null || state.owner !== owner || state.value === null) return fallback
