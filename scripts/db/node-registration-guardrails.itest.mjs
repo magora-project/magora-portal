@@ -535,6 +535,10 @@ try {
       && p.roles.includes('anon') && p.roles.includes('authenticated')
       && (p.tablename === 'pulse_narratives' ? /pulses/ : /hidden_node_ids/).test(p.qual))
     const covered = new Set(policies.map((p) => p.tablename))
+    // node-registration-check.mjs measures why, on detections only.
+    for (const name of ['detections', 'aci_logs']) {
+      ok(`the ${name} read policy hides a null answer`, /^COALESCE\(.*, false\)$/s.test(policies.find((p) => p.tablename === name)?.qual ?? ''))
+    }
     // nodes itself and pulse_narratives have no foreign key to nodes, so name them.
     for (const name of new Set([...referencing, 'nodes', 'pulse_narratives'])) {
       ok(`every table that references nodes is covered: ${name}`, covered.has(name) !== UNCOVERED.has(name), UNCOVERED.has(name) ? 'listed as uncovered, but has a policy' : 'no restrictive SELECT policy and no listed reason')

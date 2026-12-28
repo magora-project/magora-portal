@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { inspect } from 'node:util'
-import { provisionNode } from './provision.js'
+import { CALL_TIMEOUT_MS, provisionNode } from './provision.js'
 
 const NODE_ID = '11111111-1111-4111-8111-111111111111'
 const OWNER_ID = '22222222-2222-4222-8222-222222222222'
@@ -54,14 +54,20 @@ const FAILURES = {
 }
 
 // Runs provisionNode. `answers` replaces what a call does: { [call name]: (creds) => answer }.
-// Every run also checks that the credentials reached neither the log nor an error body.
-async function run({ fields = FIELDS, answers = {} } = {}) {
+// Every run also checks that neither the credentials nor the request reached the log or an error body.
+// `events` holds each call's start and, once it has answered, its end.
+async function run({ fields = FIELDS, answers = {}, timeoutMs } = {}) {
   const calls = []
+  const events = []
   const logs = []
   const creds = {} // filled in when createUser is called
   const answer = (name, args) => {
     calls.push({ name, args })
-    return (answers[name] ?? ANSWERS[name])(creds)
+    events.push(`${name} starts`)
+    const ends = () => { events.push(`${name} ends`) }
+    const reply = Promise.resolve((answers[name] ?? ANSWERS[name])(creds))
+    reply.then(ends, ends)
+    return reply
   }
   const admin = {
     rpc: (fn, args) => answer(`rpc ${fn}`, args),
@@ -76,14 +82,14 @@ async function run({ fields = FIELDS, answers = {} } = {}) {
       },
     },
   }
-  const result = await provisionNode({ admin, fields, log: (...entry) => logs.push(entry) })
+  const result = await provisionNode({ admin, fields, log: (...entry) => logs.push(entry), ...(timeoutMs && { timeoutMs }) })
   // showHidden reaches an Error's own message and stack, which JSON.stringify would skip.
   const logged = logs.map((entry) => inspect(entry, { depth: Infinity, showHidden: true, maxStringLength: Infinity }))
   const visible = [...logged, ...(result.status === 200 ? [] : [JSON.stringify(result.body)])].join('\n')
-  for (const [what, secret] of Object.entries(creds)) {
+  for (const [what, secret] of Object.entries({ ...creds, name: fields.name, owner: fields.owner_id })) {
     assert.ok(!visible.includes(secret), `the ${what} leaked: ${visible}`)
   }
-  return { result, calls, order: calls.map((c) => c.name), logged, creds }
+  return { result, calls, order: calls.map((c) => c.name), events, logged, creds }
 }
 
 const argsOf = (calls, name) => calls.find((c) => c.name === name).args
@@ -184,6 +190,7 @@ for (const [how, fail] of Object.entries(FAILURES)) {
     assert.deepEqual(result, { status: 500, body: FAILED })
     assert.equal(logged.length, 1, 'only the cause is logged when the cleanup works')
     assertLoggedWithNodeId(logged, 'register')
+    assert.ok(logged[0].includes('XX000'), 'with its code')
   })
 
   test(`deleteUser ${how} after an error: the node is still cancelled, and the node id is logged`, async () => {
@@ -226,6 +233,38 @@ for (const [how, fail] of Object.entries(FAILURES)) {
     assertLoggedWithNodeId(logged, 'delete')
   })
 }
+
+// A late register_node is only safe to undo once the auth user is really gone.
+test('deleteUser has answered before the cancel starts', async () => {
+  const slowDelete = () => new Promise((done) => { setTimeout(() => done({ data: { user: null }, error: null }), 30) })
+  const { events } = await run({ answers: { [REGISTER]: () => Promise.reject(new Error('lost')), [DELETE]: slowDelete } })
+  assert.deepEqual(events.slice(-4), [`${DELETE} starts`, `${DELETE} ends`, `${CANCEL} starts`, `${CANCEL} ends`])
+})
+
+// A call that never answers must end like one that failed.
+const never = () => new Promise(() => {})
+const STALLS = [
+  ['the first check', { [CHECK]: never }, [CHECK]],
+  ['createUser', { [CREATE]: never }, [CHECK, CREATE]],
+  ['register_node', { [REGISTER]: never }, [CHECK, CREATE, REGISTER, DELETE, CANCEL]],
+  ['every cleanup step', { [REGISTER]: never, [DELETE]: never, [CANCEL]: never }, [CHECK, CREATE, REGISTER, DELETE, CANCEL]],
+]
+for (const [what, answers, order] of STALLS) {
+  test(`${what} never answers: cleaned up, logged and 500`, { timeout: 5000 }, async () => {
+    const got = await run({ answers, timeoutMs: 20 })
+    assert.deepEqual(got.order, order)
+    assert.deepEqual(got.result, { status: 500, body: FAILED })
+    assert.equal(got.logged.length, Object.keys(answers).length)
+    for (const line of got.logged) {
+      assert.match(line, /no answer after 20 ms/)
+      if (order.includes(REGISTER)) assert.ok(line.includes(NODE_ID), line)
+    }
+  })
+}
+
+test('a call may take longer than the database gives a statement', () => {
+  assert.ok(CALL_TIMEOUT_MS > 8000 && CALL_TIMEOUT_MS <= 15_000)
+})
 
 for (const answer of UNKNOWN_ANSWERS) {
   test(`${inspect(answer)} from the first check is an error: 500, nothing created`, async () => {

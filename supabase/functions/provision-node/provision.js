@@ -46,6 +46,28 @@ const REFUSALS = {
   },
 }
 
+// How long to wait for one call. A call that never answers would otherwise hold the function until the
+// platform kills it, with no cleanup and no log. Longer than the database's 8 second statement timeout,
+// so a slow statement normally reports its own failure first.
+export const CALL_TIMEOUT_MS = 10_000
+
+/**
+ * The call's answer, or a rejection once it has taken too long. The call itself is not stopped: it may
+ * still finish later, which the cleanup order allows for.
+ * @template T
+ * @param {PromiseLike<T>} call
+ * @param {number} ms
+ * @returns {Promise<T>}
+ */
+function within(call, ms) {
+  /** @type {ReturnType<typeof setTimeout>} */
+  let timer
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`no answer after ${ms} ms`)), ms)
+  })
+  return Promise.race([call, /** @type {Promise<never>} */ (late)]).finally(() => clearTimeout(timer))
+}
+
 /** @returns {Answer} */
 const failed = () => ({ status: 500, body: { error: 'Provisioning failed' } })
 
@@ -72,11 +94,12 @@ function describe(error, secrets) {
  * @param {string} fn
  * @param {Record<string, unknown>} args
  * @param {string[]} secrets
+ * @param {number} timeoutMs
  * @returns {Promise<Verdict>}
  */
-async function ask(admin, fn, args, secrets) {
+async function ask(admin, fn, args, secrets, timeoutMs) {
   try {
-    const { data, error, status } = await admin.rpc(fn, args)
+    const { data, error, status } = await within(admin.rpc(fn, args), timeoutMs)
     if (error) return { refusal: null, cause: describe(error, secrets) }
     // supabase-js turns a 404 with an empty body into this, with data and error both null. These
     // functions return text, so a real answer is never a 204.
@@ -95,12 +118,12 @@ async function ask(admin, fn, args, secrets) {
 /**
  * Registers a node and answers with its credentials, a refusal, or a 500. The credentials never reach
  * `log` or an error body.
- * @param {{ admin: Admin, fields: Fields, log: (message: string, detail: Record<string, unknown>) => void }} options
+ * @param {{ admin: Admin, fields: Fields, log: (message: string, detail: Record<string, unknown>) => void, timeoutMs?: number }} options
  * @returns {Promise<Answer>}
  */
-export async function provisionNode({ admin, fields, log }) {
+export async function provisionNode({ admin, fields, log, timeoutMs = CALL_TIMEOUT_MS }) {
   // Before the auth user exists, so that a refused request normally creates nothing.
-  const first = await ask(admin, 'node_registration_refusal', { p_owner_id: fields.owner_id }, [])
+  const first = await ask(admin, 'node_registration_refusal', { p_owner_id: fields.owner_id }, [], timeoutMs)
   if (first.cause) {
     log('provision-node: the registration check failed', first.cause)
     return failed()
@@ -115,11 +138,11 @@ export async function provisionNode({ admin, fields, log }) {
   /** @type {string} */
   let nodeId
   try {
-    const { data, error } = await admin.auth.admin.createUser({
+    const { data, error } = await within(admin.auth.admin.createUser({
       email,
       password,
       email_confirm: true, // skip email verification flow
-    })
+    }), timeoutMs)
     if (error) throw error
     if (!data?.user?.id) throw new Error('no user in the answer')
     nodeId = data.user.id
@@ -135,7 +158,7 @@ export async function provisionNode({ admin, fields, log }) {
    */
   const cleanUp = async (step, call) => {
     try {
-      const { error } = await call()
+      const { error } = await within(call(), timeoutMs)
       if (error) throw error
     } catch (error) {
       log(`provision-node: cleanup failed: ${step}`, { node_id: nodeId, ...describe(error, secrets) })
@@ -158,7 +181,7 @@ export async function provisionNode({ admin, fields, log }) {
     p_elevation_unit: fields.elevation_unit === 'm' ? 'm' : 'ft',
     p_habitat_type: fields.habitat_type,
     p_species_whitelist: whitelist && whitelist.length > 0 ? whitelist : null,
-  }, secrets)
+  }, secrets, timeoutMs)
 
   if (registered.cause) {
     log('provision-node: registering the node failed', { node_id: nodeId, ...registered.cause })
