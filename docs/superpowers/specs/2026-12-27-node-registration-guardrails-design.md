@@ -162,6 +162,14 @@ Hidden nodes do not count towards the 20, so hiding spam frees places for real b
    function until the platform stopped it, with no cleanup and no log. If the platform stops it partway,
    cleanup still cannot run.
 
+   The limit does not cancel the call, so a `register_node` that timed out may still be running. Step 4
+   reconciles it, because `register_node` checks for the auth user only after taking the lock that
+   `cancel_node_registration` also takes:
+   - it already holds the lock: the cancel waits for it to finish, then deletes its row;
+   - it gets the lock after the cancel: the auth user is gone, so it raises and inserts nothing;
+   - the cancel or the auth user's deletion itself fails or gives no answer in time: a node may remain, and
+     the log has its id (steps 5 and 7).
+
 `api/register-node.js` passes the refusal through. If `provision-node` gives no answer at all, it answers
 502 with a readable message and logs the account id, because a node may exist.
 
