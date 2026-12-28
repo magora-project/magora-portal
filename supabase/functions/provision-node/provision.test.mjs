@@ -262,8 +262,26 @@ for (const [what, answers, order] of STALLS) {
   })
 }
 
-test('a call may take longer than the database gives a statement', () => {
-  assert.ok(CALL_TIMEOUT_MS > 8000 && CALL_TIMEOUT_MS <= 15_000)
+test('by default a call gets 10 seconds, longer than the database gives a statement', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let got
+  run({ answers: { [CHECK]: never } }).then((r) => { got = r })
+  const settle = () => new Promise((done) => { setImmediate(done) })
+  await settle()
+  t.mock.timers.tick(CALL_TIMEOUT_MS - 1)
+  await settle()
+  assert.equal(got, undefined)
+  t.mock.timers.tick(1)
+  await settle()
+  assert.deepEqual(got?.result, { status: 500, body: FAILED })
+  assert.equal(CALL_TIMEOUT_MS, 10_000)
+})
+
+test('no timer is left running after an answer', async () => {
+  const timers = () => process.getActiveResourcesInfo().filter((r) => r === 'Timeout').length
+  const before = timers()
+  await run()
+  assert.equal(timers(), before)
 })
 
 for (const answer of UNKNOWN_ANSWERS) {

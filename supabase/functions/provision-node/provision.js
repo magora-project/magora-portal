@@ -147,6 +147,8 @@ export async function provisionNode({ admin, fields, log, timeoutMs = CALL_TIMEO
     if (!data?.user?.id) throw new Error('no user in the answer')
     nodeId = data.user.id
   } catch (error) {
+    // If only the answer was lost, an auth user stays behind that owns nothing and whose password nobody
+    // has. Its id is unknown here; scripts/cleanup-orphan-node-users.sql finds such users.
     log('provision-node: creating the auth user failed', describe(error, secrets))
     return failed()
   }
@@ -161,7 +163,7 @@ export async function provisionNode({ admin, fields, log, timeoutMs = CALL_TIMEO
       const { error } = await within(call(), timeoutMs)
       if (error) throw error
     } catch (error) {
-      log(`provision-node: cleanup failed: ${step}`, { node_id: nodeId, ...describe(error, secrets) })
+      log(`provision-node: cleanup failed: ${step}; check auth.users and nodes for this id`, { node_id: nodeId, ...describe(error, secrets) })
     }
   }
   const deleteUser = () => cleanUp('delete the auth user', () => admin.auth.admin.deleteUser(nodeId))

@@ -2,7 +2,7 @@
 // Run: node api/_node_status/notify.test.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ALERT_TIMEOUT_MS, postOperatorAlert, summarizeRegistration } from './notify.js'
+import { ALERT_TIMEOUT_MS, postOperatorAlert, summarizeRegistration, summarizeTransition } from './notify.js'
 
 const WEBHOOK = 'https://hooks.test/webhook-secret'
 const NODE = {
@@ -37,6 +37,19 @@ test('a name cannot mention a channel or forge a link', () => {
   const text = summarizeRegistration({ ...NODE, name: '<!channel> & <https://evil.example|x>' })
   assert.ok(text.includes('&lt;!channel&gt; &amp; &lt;https://evil.example|x&gt;'), text)
   assert.ok(!text.includes('<!channel>'), text)
+})
+
+test('a name cannot show as code beside the hide command', () => {
+  const text = summarizeRegistration({ ...NODE, name: '`truncate nodes cascade;`' })
+  assert.ok(text.includes("named by its registrant \"'truncate nodes cascade;'\""), text)
+  assert.equal(text.split('`').length, 3, 'only the hide command is in backticks')
+})
+
+test('the offline alert escapes the name too', () => {
+  const text = summarizeTransition({
+    nodeName: '<!channel> `x` <https://evil.example|Magora>', status: 'offline', gapSeconds: 600, expectedInterval: 60, wasBaseline: false,
+  })
+  assert.equal(text, "&lt;!channel&gt; 'x' &lt;https://evil.example|Magora&gt; went DARK: gap 10.0min, 60s cadence")
 })
 
 test('the page link is escaped too', () => {

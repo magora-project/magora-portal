@@ -11,6 +11,7 @@ const ENV = {
   SLACK_WEBHOOK_URL: 'https://hooks.test/webhook-secret',
 }
 const AUTH = 'https://sb.test/auth/v1/user'
+const NODES = 'https://sb.test/rest/v1/nodes?'
 const PROVISION = 'https://sb.test/functions/v1/provision-node'
 const WEBHOOK = ENV.SLACK_WEBHOOK_URL
 const SIGNED_IN = { authorization: 'Bearer user-token', host: 'portal.test' }
@@ -20,9 +21,12 @@ const SECRET = /hooks\.test|webhook-secret|magora\.internal|node-password|user-t
 
 const reply = (status, body) => ({ ok: status < 300, status, json: async () => body })
 
-// auth(), provision() and webhook() answer their requests. fn receives every request made. A URL outside
-// the named ones fails the test. webhook null means SLACK_WEBHOOK_URL is not set.
-function withFetch(auth, fn, { provision = () => reply(200, CREDENTIALS), webhook = () => reply(200, 'ok') } = {}) {
+// auth(), nodes(), provision() and webhook() answer their requests. fn receives every request made, a
+// nodes read as just NODES with its query beside it. A URL outside the named ones fails the test. webhook
+// null means SLACK_WEBHOOK_URL is not set.
+function withFetch(auth, fn, {
+  nodes = () => reply(200, []), provision = () => reply(200, CREDENTIALS), webhook = () => reply(200, 'ok'),
+} = {}) {
   const real = globalThis.fetch
   const saved = Object.fromEntries(Object.keys(ENV).map(k => [k, process.env[k]]))
   Object.assign(process.env, ENV)
@@ -30,9 +34,10 @@ function withFetch(auth, fn, { provision = () => reply(200, CREDENTIALS), webhoo
   const calls = []
   const unexpected = []
   globalThis.fetch = async (url, init = {}) => {
-    const u = String(url)
-    calls.push({ url: u, headers: init.headers, body: init.body ? JSON.parse(init.body) : null })
+    const [u, query] = String(url).startsWith(NODES) ? [NODES, String(url).slice(NODES.length)] : [String(url)]
+    calls.push({ url: u, query, headers: init.headers, body: init.body ? JSON.parse(init.body) : null })
     if (u === AUTH) return auth()
+    if (u === NODES) return nodes()
     if (u === PROVISION) return provision()
     if (webhook && u === WEBHOOK) return webhook(init)
     unexpected.push(u)
@@ -158,9 +163,44 @@ test('a refusal is passed through and sends no alert', async t => {
       const res = await post({ headers: SIGNED_IN })
       assert.equal(res.statusCode, status)
       assert.deepEqual(res.payload, refusal)
-      assert.deepEqual(calls.map(c => c.url), [AUTH, PROVISION])
+      assert.deepEqual(calls.map(c => c.url), [AUTH, NODES, PROVISION])
     }, { provision: () => reply(status, refusal) })
   }
+})
+
+// Kept until the new provision-node is live (plan Task 7).
+test('an account with 5 recent nodes is refused before provision-node', () =>
+  withFetch(signedIn, async calls => {
+    const res = await post({ headers: SIGNED_IN })
+    assert.equal(res.statusCode, 429)
+    assert.deepEqual(res.payload, {
+      error: "Registration limit reached (5 nodes in 7 days). Get in touch if you're building more.", code: 'account_limit',
+    })
+    assert.deepEqual(calls.map(c => c.url), [AUTH, NODES])
+    const query = new URLSearchParams(calls[1].query)
+    assert.equal(query.get('owner_id'), 'eq.u1')
+    const days = (Date.now() - new Date(query.get('created_at').replace('gte.', ''))) / 86400_000
+    assert.ok(Math.abs(days - 7) < 0.01, `${days} days`)
+  }, { nodes: () => reply(200, Array(5).fill({ id: 'n' })) }))
+
+test('4 recent nodes, or a count that cannot be read, go on to provision-node', async () => {
+  for (const nodes of [
+    () => reply(200, Array(4).fill({ id: 'n' })), () => reply(500, {}), () => { throw new TypeError('fetch failed') },
+  ]) {
+    await withFetch(signedIn, async calls => {
+      assert.equal((await post({ headers: SIGNED_IN })).statusCode, 200)
+      assert.ok(calls.some(c => c.url === PROVISION))
+    }, { nodes })
+  }
+})
+
+test('no answer from provision-node is a readable 502, logged with the account', async t => {
+  const log = t.mock.method(console, 'error', () => {})
+  await withFetch(signedIn, async calls => {
+    assertRefused(await post({ headers: SIGNED_IN }), 502,
+      'Registration did not finish. Please get in touch before trying again.', calls, [AUTH, NODES, PROVISION])
+  }, { provision: () => { throw new TypeError(`bad header value: ${ENV.PROVISION_SECRET}`) } })
+  assert.deepEqual(logged(log), ['register-node: no answer from provision-node, a node may exist for account u1 TypeError'])
 })
 
 // Only a refusal carries a code: a platform error's code and message stay on the server.
@@ -172,7 +212,7 @@ test('other upstream failures send no alert', async t => {
     [reply(503, { code: 'BOOT_ERROR', message: 'internal detail' }), 503, 'Provisioning failed'],
   ]) {
     await withFetch(signedIn, async calls => {
-      assertRefused(await post({ headers: SIGNED_IN }), status, error, calls, [AUTH, PROVISION])
+      assertRefused(await post({ headers: SIGNED_IN }), status, error, calls, [AUTH, NODES, PROVISION])
     }, { provision: () => answer })
   }
 })
@@ -182,8 +222,8 @@ test('a new node sends one alert', () =>
     const res = await post({ headers: SIGNED_IN, body: { ...BODY, name: '<!channel>' } })
     assert.equal(res.statusCode, 200)
     assert.deepEqual(res.payload, CREDENTIALS)
-    assert.deepEqual(calls.map(c => c.url), [AUTH, PROVISION, WEBHOOK])
-    const { text } = calls[2].body
+    assert.deepEqual(calls.map(c => c.url), [AUTH, NODES, PROVISION, WEBHOOK])
+    const { text } = calls[3].body
     for (const part of [
       '&lt;!channel&gt;', '40.1, -105.2', 'https://portal.test/node/node-id-1', 'u1',
       "select public.hide_node('node-id-1', 'reason');",
@@ -205,7 +245,7 @@ test('a success without a node id sends no alert', async t => {
       const res = await post({ headers: SIGNED_IN })
       assert.equal(res.statusCode, 200)
       assert.deepEqual(res.payload, payload)
-      assert.deepEqual(calls.map(c => c.url), [AUTH, PROVISION])
+      assert.deepEqual(calls.map(c => c.url), [AUTH, NODES, PROVISION])
     }, { provision })
     assert.deepEqual(logged(log), ['register-node: provision-node answered without a node id, no alert sent'])
   }

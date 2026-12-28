@@ -1,5 +1,8 @@
-// The hardware and habitat choices for a new node. The registration wizard offers them and
+// The choices and the name limit for a new node. The registration wizard offers them and
 // api/register-node.js accepts nothing else.
+
+// Counted in characters (code points), so an emoji is one, not the two that String.length counts.
+export const MAX_NAME_LENGTH = 60
 
 // Order and labels track the promoted build in BUILD.md. The Zero 2W is listed but no longer
 // recommended: it has no USB-A port (the promoted USB mic needs an adapter) and thermal-throttles

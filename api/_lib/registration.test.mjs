@@ -3,8 +3,9 @@
 // Run: node api/_lib/registration.test.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { parseRegistration } from './registration.js'
-import { HARDWARE_OPTIONS, HABITAT_OPTIONS } from '../../src/lib/nodeOptions.js'
+import { HARDWARE_OPTIONS, HABITAT_OPTIONS, MAX_NAME_LENGTH } from '../../src/lib/nodeOptions.js'
 
 const VALID = {
   name: 'Willow Creek', hardware_type: 'rpi-4', lat: 40.1, lon: -105.2,
@@ -49,7 +50,7 @@ test('names accepted', () => {
 
 test('names refused', () => {
   for (const name of [
-    '', '   ', '\n', 'a'.repeat(61), '🐦'.repeat(61), 'a\u0000b', 'a\nb', 'a\u2028b', 'a\u202Eb', 'a\u2066b',
+    '', '   ', '\n', 'a'.repeat(61), '🐦'.repeat(61), 'a\u0000b', 'a\nb', 'a\u2028b', 'a\u202Eb', 'a\u2066b', 'a\uD83D', '\uDC26b',
     7, ['a'], null, { trim: 1 },
   ]) refusesValue('name', name)
   refuses(without('name'), 'name')
@@ -110,8 +111,21 @@ test('species_whitelist', () => {
     acceptsValue('species_whitelist', value)
   }
   for (const value of [
-    Array(2001).fill('Robin'), ['a'.repeat(101)], ['Robin', ''], [1], ['Robin', null], 'Robin', { length: 0 },
+    Array(2001).fill('Robin'), ['a'.repeat(101)], ['Robin', ''], [1], ['Robin', null], 'Robin', { length: 0 }, ['a\u0000'], ['a\uD83D'],
   ]) refusesValue('species_whitelist', value)
+})
+
+test('the wizard offers the shared lists and limits the name', () => {
+  const page = readFileSync(new URL('../../src/pages/RegisterNode.jsx', import.meta.url), 'utf8')
+  assert.match(page, /^import \{ HARDWARE_OPTIONS, HABITAT_OPTIONS, MAX_NAME_LENGTH \} from '\.\.\/lib\/nodeOptions'$/m)
+  // Run the input's own expression: maxLength would count an emoji as two and stop at 30.
+  const limit = page.match(/update\('nodeName', (.+)\)\} \/>/)[1]
+  const typed = new Function('e', 'MAX_NAME_LENGTH', `return ${limit}`)
+  for (const char of ['a', '\u{1F426}']) {
+    assert.equal(typed({ target: { value: char.repeat(60) } }, MAX_NAME_LENGTH), char.repeat(60))
+    assert.equal(typed({ target: { value: char.repeat(61) } }, MAX_NAME_LENGTH), char.repeat(60))
+  }
+  assert.equal(MAX_NAME_LENGTH, 60)
 })
 
 test('a body that is not an object is refused, not thrown', () => {

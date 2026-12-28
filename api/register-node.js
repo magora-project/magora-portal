@@ -20,16 +20,36 @@
 //      migration 20260705). Here owner_id comes from the verified caller's token and any
 //      body-supplied owner_id is ignored outright.
 //
-// The registration limits are not here: the database enforces them (register_node), and provision-node
-// answers a refusal that this endpoint passes on. After a success it posts an operator alert.
+// The database enforces the registration limits (register_node), and provision-node answers a refusal
+// that this endpoint passes on. After a success it posts an operator alert.
 //
 // Deliberately does NOT use SUPABASE_SERVICE_ROLE_KEY: it needs no privileged read, and that
 // var is Production-only, so depending on it would break Preview deploys. The anon key is
-// sufficient: it is used only to check the caller's session.
+// sufficient — `nodes` carries a public read policy.
 
 import { verifyCaller } from './_lib/caller.js'
 import { parseRegistration } from './_lib/registration.js'
 import { postOperatorAlert, summarizeRegistration } from './_node_status/notify.js'
+
+// TEMPORARY: the limit this endpoint had before the database enforced one. Every preview deployment calls
+// the production provision-node, so without this, previews of the change would have no limit at all until
+// the new provision-node is live. Remove it in a follow-up PR once it is (plan 2026-12-27, Task 7). It
+// cannot see hidden nodes, and lets the request through when it cannot read.
+const RATE_WINDOW_DAYS = 7
+const RATE_LIMIT = 5 // nodes per account per window
+async function recentNodeCount(url, anonKey, ownerId) {
+  const since = new Date(Date.now() - RATE_WINDOW_DAYS * 86400_000).toISOString()
+  try {
+    const r = await fetch(
+      `${url}/rest/v1/nodes?owner_id=eq.${ownerId}&created_at=gte.${since}&select=id`,
+      { headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` } }
+    )
+    const rows = r.ok ? await r.json() : null
+    return Array.isArray(rows) ? rows.length : 0
+  } catch {
+    return 0
+  }
+}
 
 // Tells the operators about a new node. The node already exists, so nothing that goes wrong here may keep
 // its credentials from the steward. The cause is not logged: it can quote the webhook's address.
@@ -68,18 +88,33 @@ export default async function handler(req, res) {
   const { error, value: node } = parseRegistration(req.body)
   if (error) return res.status(400).json({ error })
 
-  const upstream = await fetch(`${url}/functions/v1/provision-node`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-provision-secret': provisionSecret,
-    },
-    body: JSON.stringify({
-      ...node,
-      // Authoritative: the verified caller. Any owner_id in the request body is ignored.
-      owner_id: caller.userId,
-    }),
-  })
+  if (await recentNodeCount(url, anonKey, caller.userId) >= RATE_LIMIT) {
+    return res.status(429).json({
+      error: `Registration limit reached (${RATE_LIMIT} nodes in ${RATE_WINDOW_DAYS} days). Get in touch if you're building more.`,
+      code: 'account_limit',
+    })
+  }
+
+  let upstream
+  try {
+    upstream = await fetch(`${url}/functions/v1/provision-node`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-provision-secret': provisionSecret,
+      },
+      body: JSON.stringify({
+        ...node,
+        // Authoritative: the verified caller. Any owner_id in the request body is ignored.
+        owner_id: caller.userId,
+      }),
+    })
+  } catch (e) {
+    // The node may exist all the same, if only the answer was lost. Only the error's name is logged: its
+    // message can quote a header.
+    console.error('register-node: no answer from provision-node, a node may exist for account', caller.userId, e?.name)
+    return res.status(502).json({ error: 'Registration did not finish. Please get in touch before trying again.' })
+  }
 
   const data = await upstream.json().catch(() => ({}))
   if (!upstream.ok) {
