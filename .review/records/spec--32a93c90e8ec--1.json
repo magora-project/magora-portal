@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "type": "spec",
+  "slot": "spec",
+  "input": {
+    "kind": "blob",
+    "identity": "32a93c90e8ec030ef9e4bd4e261df4998b37d819",
+    "path": "docs/superpowers/specs/2026-12-27-node-registration-guardrails-design.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [
+    {
+      "id": "spec--dc5e093f1b4a--1#F1",
+      "severity": "P1",
+      "summary": "Treating a call as failed after 10 seconds does not cancel its writes, so a timed-out node creation can complete after cleanup succeeds and leave a node behind, violating the stated cleanup guarantee; specify cancellation or reconciliation for ambiguous outcomes.",
+      "file": "docs/superpowers/specs/2026-12-27-node-registration-guardrails-design.md",
+      "line": 161,
+      "disposition": {
+        "kind": "fixed",
+        "by": "spec--32a93c90e8ec--1"
+      }
+    }
+  ],
+  "supersedes": "spec--dc5e093f1b4a--1",
+  "createdAt": "2026-12-28T17:16:39.674Z"
+}
