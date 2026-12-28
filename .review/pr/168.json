@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "pr": 168,
+  "slots": [
+    {
+      "bot": "coderabbit",
+      "status": "covered",
+      "by": "check:162114418285"
+    },
+    {
+      "bot": "codex",
+      "status": "covered",
+      "by": "codex-comment:8166300630@21d3516118b2"
+    },
+    {
+      "bot": "gemini",
+      "status": "covered",
+      "by": "gemini-comment:8167372252"
+    }
+  ],
+  "findings": [],
+  "reclassified": [],
+  "writtenAt": "2026-12-28T23:35:05.979Z"
+}
