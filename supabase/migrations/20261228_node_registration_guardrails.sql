@@ -1,5 +1,5 @@
--- Node registration guard rails: hide a node everywhere.
--- Spec: docs/superpowers/specs/2026-12-27-node-registration-guardrails-design.md (§3.1-§3.5).
+-- Node registration guard rails: hide a node everywhere, and limit registrations.
+-- Spec: docs/superpowers/specs/2026-12-27-node-registration-guardrails-design.md (§3.1-§3.6).
 --
 -- An operator hides a node with public.hide_node(id, reason) and undoes it with
 -- public.unhide_node(id) (docs/runbooks/hide-node.md). While a node is hidden:
@@ -12,7 +12,13 @@
 --   3. The paths that bypassed RLS leave it out: occurrences_view now runs with the caller's
 --      rights; public_journal_followers, claim_node_insights and set_node_banner check hidden_nodes.
 --
--- Applying this file hides nothing: hidden_nodes starts empty. No existing row changes.
+-- Registration: the provision-node Edge Function calls register_node instead of inserting into nodes.
+-- It allows 5 nodes per account in 7 days and 20 nodes that are not hidden in 24 hours across all
+-- accounts, and refuses an account that owns a hidden node. The limits are not a trigger on nodes, so an
+-- operator's insert and a staging refresh are not limited.
+--
+-- Applying this file hides nothing: hidden_nodes starts empty. No existing row changes. The limits apply
+-- only once provision-node calls these functions.
 --
 -- public_journal_followers starts from 20260710_journal_follows, claim_node_insights from
 -- 20261106_claim_node_insights_skip_quarantined and set_node_banner from 20260724_node_banner. Each
@@ -108,6 +114,128 @@ revoke all on function public.hide_node(uuid, text) from public, anon, authentic
 revoke all on function public.unhide_node(uuid) from public, anon, authenticated;
 grant execute on function public.hide_node(uuid, text) to service_role;
 grant execute on function public.unhide_node(uuid) to service_role;
+
+-- ── Registration limits (service_role only) ──────────────────────────────────
+-- The one place the rules are defined. Returns null, or the first code that applies. Without the lock
+-- that register_node takes, the answer can be out of date at once: provision-node calls this first only
+-- to avoid creating an auth user for a request that would be refused.
+create function public.node_registration_refusal(p_owner_id uuid)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if exists (select 1 from public.nodes where id = p_owner_id) then
+    return 'node_identity';
+  end if;
+
+  if exists (
+    select 1 from public.nodes n
+    join public.hidden_nodes h on h.node_id = n.id
+    where n.owner_id = p_owner_id
+  ) then
+    return 'account_hidden_node';
+  end if;
+
+  if (
+    select count(*) from public.nodes
+    where owner_id = p_owner_id and created_at > now() - interval '7 days'
+  ) >= 5 then
+    return 'account_limit';
+  end if;
+
+  -- Hidden nodes do not count, so hiding spam frees places for real builders.
+  if (
+    select count(*) from public.nodes n
+    where n.created_at > now() - interval '24 hours'
+      and not exists (select 1 from public.hidden_nodes h where h.node_id = n.id)
+  ) >= 20 then
+    return 'daily_limit';
+  end if;
+
+  return null;
+end;
+$$;
+
+-- Returns null when the node was inserted, or the refusal code when it was not.
+create function public.register_node(
+  p_node_id           uuid,
+  p_owner_id          uuid,
+  p_name              text,
+  p_hardware_type     text,
+  p_lat               double precision,
+  p_lon               double precision,
+  p_elevation_m       double precision,
+  p_elevation_unit    text,
+  p_habitat_type      text,
+  p_species_whitelist jsonb
+)
+returns text
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+declare
+  v_code text;
+begin
+  -- Must stay the first statement, on its own, in a volatile function: each later statement then sees
+  -- the rows committed while this one waited, so two callers cannot both take the last place.
+  perform pg_advisory_xact_lock(hashtext('magora.node_registration'));
+
+  if p_owner_id is null then
+    raise exception 'an owner is required';
+  end if;
+
+  -- nodes.id has no foreign key to auth.users. Without this check, a call that runs after
+  -- provision-node cleaned up would leave a public node that nobody can use.
+  if not exists (select 1 from auth.users where id = p_node_id) then
+    raise exception 'no auth user has this node id';
+  end if;
+
+  v_code := public.node_registration_refusal(p_owner_id);
+  if v_code is not null then
+    return v_code;
+  end if;
+
+  insert into public.nodes (
+    id, owner_id, name, hardware_type, location, elevation_m, elevation_unit, habitat_type, is_active,
+    species_whitelist
+  ) values (
+    p_node_id, p_owner_id, p_name, p_hardware_type, st_setsrid(st_makepoint(p_lon, p_lat), 4326),
+    p_elevation_m, p_elevation_unit, p_habitat_type, true,
+    nullif(p_species_whitelist, 'null'::jsonb)
+  );
+
+  return null;
+end;
+$$;
+
+-- Undoes a register_node whose answer was lost. The caller deletes the auth user first: the lock makes
+-- this wait for a register_node that is running, and one that starts later finds no auth user and fails.
+-- The age limit keeps a wrong id from deleting an established node.
+create function public.cancel_node_registration(p_node_id uuid)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+begin
+  perform pg_advisory_xact_lock(hashtext('magora.node_registration'));
+
+  delete from public.nodes where id = p_node_id and created_at > now() - interval '1 hour';
+end;
+$$;
+
+revoke all on function public.node_registration_refusal(uuid) from public, anon, authenticated;
+revoke all on function public.register_node(uuid, uuid, text, text, double precision, double precision, double precision, text, text, jsonb) from public, anon, authenticated;
+revoke all on function public.cancel_node_registration(uuid) from public, anon, authenticated;
+grant execute on function public.node_registration_refusal(uuid) to service_role;
+grant execute on function public.register_node(uuid, uuid, text, text, double precision, double precision, double precision, text, text, jsonb) to service_role;
+grant execute on function public.cancel_node_registration(uuid) to service_role;
 
 -- ── Read rules ───────────────────────────────────────────────────────────────
 -- The scalar subquery lets Postgres evaluate hidden_node_ids() once per query, not once per row.

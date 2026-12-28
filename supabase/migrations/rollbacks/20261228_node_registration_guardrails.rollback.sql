@@ -1,7 +1,7 @@
 -- Rollback for 20261228_node_registration_guardrails.sql: restores the state before it. Drops the
 -- hide and upload policies, puts back occurrences_view's option and the earlier definitions of
 -- public_journal_followers (20260710), claim_node_insights (20261106) and set_node_banner (20260724),
--- then drops the new functions and hidden_nodes.
+-- then drops the new functions, including the three that limit registrations, and hidden_nodes.
 --
 -- ORDER: put the old api/register-node.js and then the old provision-node Edge Function back FIRST.
 -- The new provision-node calls functions this file removes.
@@ -123,6 +123,9 @@ end;
 $$;
 
 -- 4. New functions, then the table.
+drop function public.register_node(uuid, uuid, text, text, double precision, double precision, double precision, text, text, jsonb);
+drop function public.cancel_node_registration(uuid);
+drop function public.node_registration_refusal(uuid);
 drop function public.hide_node(uuid, text);
 drop function public.unhide_node(uuid);
 drop function public.hidden_node_ids();

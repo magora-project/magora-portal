@@ -28,7 +28,7 @@ const NODES = {
   H: { id: H, name: 'Itest Hidden', detection: randomUUID(), pulse: randomUUID() },
   V: { id: V, name: 'Itest Visible', detection: randomUUID(), pulse: randomUUID() },
 }
-const NEW_FUNCTIONS = ['hidden_node_ids', 'hide_node', 'unhide_node']
+const NEW_FUNCTIONS = ['hidden_node_ids', 'hide_node', 'unhide_node', 'node_registration_refusal', 'register_node', 'cancel_node_registration']
 const HIDE_TABLES = ['nodes', 'detections', 'aci_logs', 'node_habitat', 'pulses', 'pulse_narratives', 'node_reports', 'node_status_events']
 
 // Run `fn` under a savepoint that is always rolled back; a thrown error is a failed check.
@@ -63,6 +63,44 @@ const unhideNode = (id) => asService(`select public.unhide_node($1) as name`, [i
 // For checks that need H hidden first: a failure to hide must fail the check, not weaken it.
 async function mustHide(id = H) {
   const r = await hideNode(id, 'spam')
+  if (r.err) throw r.err
+}
+
+// Registration. now() is fixed for the whole transaction, so an age is exact: a node aged '7 days'
+// was created exactly 7 days ago. An auth user is needed for an owner (foreign key) and for a new node.
+async function addUser() {
+  const id = randomUUID()
+  await q('insert into auth.users (id, email) values ($1, $2)', [id, `${id}@itest.invalid`])
+  return id
+}
+async function addNodes(owner, count, age, id = null) {
+  const { rows } = await q(`
+    insert into public.nodes (id, owner_id, name, created_at)
+    select coalesce($4::uuid, gen_random_uuid()), $1, 'Itest Filler', now() - $3::interval from generate_series(1, $2)
+    returning id`, [owner, count, age, id])
+  return rows.map((r) => r.id)
+}
+// The shared fixture nodes were created now(); move them out of both windows so each check counts its own.
+const ageFixtures = () => q(`update public.nodes set created_at = now() - interval '30 days'`)
+async function refusalIs(name, owner, want) {
+  const r = await asService('select public.node_registration_refusal($1) as code', [owner])
+  ok(name, !r.err && r.res.rows[0].code === want, `want ${want}, ${detail(r)}`)
+}
+// By parameter name, as PostgREST calls it.
+const register = (nodeId, ownerId, over = {}) => {
+  const f = { name: 'Itest New', hardware: 'rpi-5', lat: 32.25, lon: -110.75, elevation: 812.5, unit: 'm', habitat: 'desert', whitelist: null, ...over }
+  return asService(`
+    select public.register_node(p_node_id => $1, p_owner_id => $2, p_name => $3, p_hardware_type => $4, p_lat => $5, p_lon => $6,
+      p_elevation_m => $7, p_elevation_unit => $8, p_habitat_type => $9, p_species_whitelist => $10::jsonb) as code`,
+  [nodeId, ownerId, f.name, f.hardware, f.lat, f.lon, f.elevation, f.unit, f.habitat, f.whitelist])
+}
+const cancel = (id) => asService('select public.cancel_node_registration(p_node_id => $1)', [id])
+const returned = (r, want) => !r.err && r.res.rows[0].code === want
+const nodeExists = async (id) => (await one('select exists (select 1 from public.nodes where id = $1) as v', [id])).v
+const nodeCount = async () => (await one('select count(*)::int as n from public.nodes')).n
+// For setup steps: a failure must fail the check, not weaken it.
+async function mustSucceed(promise) {
+  const r = await promise
   if (r.err) throw r.err
 }
 
@@ -290,12 +328,189 @@ try {
     ok('every new function exists once', rows.map((f) => f.name).sort().join() === [...NEW_FUNCTIONS].sort().join(), JSON.stringify(rows))
     for (const f of rows) ok(`${f.name} is SECURITY DEFINER with a fixed search_path`, f.definer && f.config === '{search_path=public}', JSON.stringify(f))
     ok('hidden_node_ids is stable', rows.find((f) => f.name === 'hidden_node_ids')?.volatility === 's')
+    // A stable function would count with the snapshot taken before it waited for the lock.
+    for (const name of ['register_node', 'cancel_node_registration']) ok(`${name} is volatile`, rows.find((f) => f.name === name)?.volatility === 'v')
   })
 
   await check('hidden_node_ids with nothing hidden', async () => {
     const r = await asRole('anon', null, () => attempt('select public.hidden_node_ids() as ids'))
     ok('hidden_node_ids is an empty array, not null, when nothing is hidden', r.res?.rows[0]?.ids?.length === 0, detail(r))
   })
+
+  await check('account_limit', async () => {
+    await ageFixtures()
+    const owner = await addUser()
+    await addNodes(owner, 4, '6 days 23 hours 59 minutes')
+    await refusalIs('account_limit: 4 nodes in the last 7 days is allowed', owner, null)
+    const [fifth] = await addNodes(owner, 1, '6 days 23 hours 59 minutes')
+    await refusalIs('account_limit: 5 nodes in the last 7 days is refused', owner, 'account_limit')
+    await refusalIs("account_limit: another account's nodes do not count", await addUser(), null)
+    await q(`update public.nodes set created_at = now() - interval '7 days 1 minute' where id = $1`, [fifth])
+    await refusalIs('account_limit: 5 nodes, one 7 days and 1 minute old, is allowed', owner, null)
+  })
+
+  await check('daily_limit', async () => {
+    await ageFixtures()
+    const asker = await addUser(), a = await addUser(), b = await addUser()
+    await addNodes(a, 10, '23 hours 59 minutes')
+    await addNodes(b, 9, '1 minute')
+    await refusalIs('daily_limit: 19 nodes in the last 24 hours is allowed', asker, null)
+    const [twentieth] = await addNodes(b, 1, '23 hours 59 minutes')
+    await refusalIs('daily_limit: 20 nodes in the last 24 hours is refused', asker, 'daily_limit')
+    await mustHide(twentieth)
+    await refusalIs('daily_limit: 20 nodes, one hidden, is allowed', asker, null)
+    await mustSucceed(unhideNode(twentieth))
+    await refusalIs('daily_limit: unhiding the node counts it again', asker, 'daily_limit')
+    await q(`update public.nodes set created_at = now() - interval '24 hours 1 minute' where id = $1`, [twentieth])
+    await refusalIs('daily_limit: 20 nodes, one 24 hours and 1 minute old, is allowed', asker, null)
+  })
+
+  await check('account_hidden_node', async () => {
+    await ageFixtures()
+    const owner = await addUser()
+    const [old] = await addNodes(owner, 1, '400 days')
+    await refusalIs('account_hidden_node: an owner with no hidden node is allowed', owner, null)
+    await mustHide(old)
+    await refusalIs('account_hidden_node: an owner with an old hidden node is refused', owner, 'account_hidden_node')
+    await refusalIs('account_hidden_node: another account is not affected', await addUser(), null)
+    await mustSucceed(unhideNode(old))
+    await refusalIs('account_hidden_node: allowed again after unhide_node', owner, null)
+  })
+
+  await check('node_identity', async () => {
+    await ageFixtures()
+    await refusalIs('node_identity: a node cannot own a node', V, 'node_identity')
+    await refusalIs('node_identity: its steward can', S, null)
+  })
+
+  await check('refusal order', async () => {
+    await ageFixtures()
+    const owner = await addUser(), other = await addUser()
+    await addNodes(S, 1, '30 days', owner)
+    const [hidden] = await addNodes(owner, 1, '30 days')
+    await mustHide(hidden)
+    await addNodes(owner, 5, '1 hour')
+    await addNodes(other, 20, '1 hour')
+    await refusalIs('order: node_identity first', owner, 'node_identity')
+    await q('delete from public.nodes where id = $1', [owner])
+    await refusalIs('order: then account_hidden_node', owner, 'account_hidden_node')
+    await mustSucceed(unhideNode(hidden))
+    await refusalIs('order: then account_limit', owner, 'account_limit')
+    await q('delete from public.nodes where owner_id = $1', [owner])
+    await refusalIs('order: then daily_limit', owner, 'daily_limit')
+  })
+
+  await check('register_node stores the node', async () => {
+    await ageFixtures()
+    const owner = await addUser()
+    const stored = (id) => one(`
+      select owner_id, name, hardware_type, st_x(location) as lon, st_y(location) as lat, st_srid(location) as srid, elevation_m,
+        elevation_unit, habitat_type, is_active, species_whitelist, species_whitelist is null as no_whitelist, created_at = now() as is_new
+      from public.nodes where id = $1`, [id])
+    const full = await addUser()
+    const r = await register(full, owner, { whitelist: '["Itest Robin","Itest Wren"]' })
+    ok('register_node returns null when it inserts', returned(r, null), detail(r))
+    const row = await stored(full)
+    for (const [column, want] of Object.entries({
+      owner_id: owner, name: 'Itest New', hardware_type: 'rpi-5', lon: -110.75, lat: 32.25, srid: 4326, elevation_m: 812.5,
+      elevation_unit: 'm', habitat_type: 'desert', is_active: true, species_whitelist: ['Itest Robin', 'Itest Wren'], is_new: true,
+    })) ok(`register_node stores ${column}`, JSON.stringify(row?.[column]) === JSON.stringify(want), JSON.stringify(row))
+
+    for (const [label, whitelist] of [['JSON null', 'null'], ['SQL null', null]]) {
+      const id = await addUser()
+      const bare = await register(id, owner, { whitelist, elevation: null, unit: 'ft' })
+      const got = await stored(id)
+      ok(`register_node stores a ${label} whitelist as SQL null`, returned(bare, null) && got?.no_whitelist === true, `${detail(bare)} ${JSON.stringify(got)}`)
+      ok(`register_node stores no elevation, in ft (${label} whitelist)`, got?.elevation_m === null && got?.elevation_unit === 'ft', JSON.stringify(got))
+    }
+  })
+
+  await check('register_node enforces the limits', async () => {
+    await ageFixtures()
+    const owner = await addUser(), fifth = await addUser(), sixth = await addUser()
+    await addNodes(owner, 4, '1 hour')
+    const last = await register(fifth, owner)
+    ok('register_node inserts the fifth node', returned(last, null) && await nodeExists(fifth), detail(last))
+    const count = await nodeCount()
+    const over = await register(sixth, owner)
+    ok('register_node returns account_limit for the sixth', returned(over, 'account_limit'), detail(over))
+    await addNodes(await addUser(), 15, '1 hour')
+    const daily = await register(sixth, await addUser())
+    ok('register_node returns daily_limit for the twenty-first', returned(daily, 'daily_limit'), detail(daily))
+    ok('a refused register_node inserts nothing', await nodeCount() === count + 15)
+  })
+
+  await check('register_node raises', async () => {
+    await ageFixtures()
+    const owner = await addUser(), node = await addUser(), missing = randomUUID()
+    const noOwner = await register(node, null)
+    ok('register_node raises for a null owner', raised(noOwner.err, /owner/), detail(noOwner))
+    ok('register_node inserts nothing for a null owner', !await nodeExists(node))
+    const noUser = await register(missing, owner)
+    ok('register_node raises without an auth user', raised(noUser.err, /auth user/), detail(noUser))
+    ok('register_node inserts nothing without an auth user', !await nodeExists(missing))
+  })
+
+  await check('cancelling a registration', async () => {
+    await ageFixtures()
+    const owner = await addUser(), node = await addUser()
+    const count = await nodeCount()
+    const r = await register(node, owner)
+    ok('cleanup: register_node succeeds first', returned(r, null), detail(r))
+    await q('delete from auth.users where id = $1', [node])
+    ok('cleanup: deleting the auth user leaves the node', await nodeExists(node))
+    const c = await cancel(node)
+    ok('cleanup: cancel_node_registration deletes the node', !c.err && !await nodeExists(node), detail(c))
+    ok('cleanup: it deletes no other node', await nodeCount() === count)
+    const late = await register(node, owner)
+    ok('cleanup: a late register_node raises', raised(late.err, /auth user/), detail(late))
+    ok('cleanup: a late register_node inserts nothing', !await nodeExists(node))
+  })
+
+  await check('cancel_node_registration age limit', async () => {
+    // Neither id has an auth user, as after provision-node's first cleanup step.
+    const [old] = await addNodes(S, 1, '61 minutes'), [recent] = await addNodes(S, 1, '59 minutes')
+    const kept = await cancel(old)
+    ok('cancel_node_registration leaves a node created 61 minutes ago', !kept.err && await nodeExists(old), detail(kept))
+    const gone = await cancel(recent)
+    ok('cancel_node_registration deletes a node created 59 minutes ago', !gone.err && !await nodeExists(recent), detail(gone))
+    const unknown = await cancel(randomUUID())
+    ok('cancel_node_registration succeeds for an unknown id', !unknown.err, detail(unknown))
+  })
+
+  // One connection cannot show two callers taking turns (node-registration-check.mjs does), but it can
+  // show that each function takes the lock, takes it before anything else, and takes the same one.
+  await check('the registration lock', async () => {
+    const locks = async () => (await q(`
+      select classid::text || ':' || objid::text || ':' || objsubid::text as key from pg_locks
+      where locktype = 'advisory' and pid = pg_backend_pid() and mode = 'ExclusiveLock' and granted`)).rows.map((r) => r.key).join()
+    const taken = {}
+    for (const [name, call] of [['register_node', () => register(V, V)], ['cancel_node_registration', () => cancel(randomUUID())]]) {
+      await q('savepoint l')
+      const free = await locks()
+      const r = await call()
+      taken[name] = await locks()
+      ok(`${name} holds a lock until its transaction ends`, !r.err && free === '' && taken[name] !== '', `before [${free}], after [${taken[name]}], ${detail(r)}`)
+      await q('rollback to savepoint l')
+      await q('release savepoint l')
+      const src = (await one(`select prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname = $1`, [name]))?.prosrc ?? ''
+      ok(`${name} takes the lock as its first statement`, /^\s*(declare\b[^:=]*?)?\bbegin\s+perform pg_advisory_xact_lock\(hashtext\('magora\.node_registration'\)\);/i.test(src.replace(/--.*$/gm, '')), src)
+    }
+    ok('both functions take the same lock', !!taken.register_node && taken.register_node === taken.cancel_node_registration, JSON.stringify(taken))
+  })
+
+  for (const role of ['anon', 'authenticated']) {
+    await check(`${role}: registration functions`, async () => {
+      for (const [name, sql, params] of [
+        ['node_registration_refusal', 'select public.node_registration_refusal($1)', [X]],
+        ['register_node', `select public.register_node($1, $2, 'x', 'x', 1, 1, null, 'ft', 'x', null)`, [L, X]],
+        ['cancel_node_registration', 'select public.cancel_node_registration($1)', [V]],
+      ]) {
+        const r = await asRole(role, X, () => attempt(sql, params))
+        ok(`${role} cannot execute ${name}`, privilegeDenied(r.err), detail(r))
+      }
+    })
+  }
 
   await check('every table that references nodes is covered', async () => {
     const UNCOVERED = new Map([
@@ -342,11 +557,15 @@ try {
 
     const r = await unhideNode(H)
     if (r.err) throw r.err
+    const signatures = ['hidden_node_ids()', 'hide_node(uuid, text)', 'unhide_node(uuid)', 'node_registration_refusal(uuid)',
+      'register_node(uuid, uuid, text, text, double precision, double precision, double precision, text, text, jsonb)', 'cancel_node_registration(uuid)']
+    // A wrong signature here would read as dropped.
+    for (const f of signatures) ok(`before the rollback there is ${f}`, (await one('select to_regprocedure($1) as v', [`public.${f}`])).v !== null)
     const applied = await attempt(sql)
     ok('rollback applies once nothing is hidden', !applied.err, applied.err ? detail(applied) : '')
     if (applied.err) return
     ok('rollback drops hidden_nodes', (await one(`select to_regclass('public.hidden_nodes') as v`)).v === null)
-    for (const f of ['hidden_node_ids()', 'hide_node(uuid, text)', 'unhide_node(uuid)']) {
+    for (const f of signatures) {
       ok(`rollback drops ${f}`, (await one('select to_regprocedure($1) as v', [`public.${f}`])).v === null)
     }
     const left = (await restrictivePolicies()).filter((p) => HIDE_TABLES.includes(p.tablename))
