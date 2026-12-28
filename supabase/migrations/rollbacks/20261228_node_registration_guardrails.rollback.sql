@@ -16,17 +16,21 @@
 -- APPLY WITH: supabase db query --linked -f <this file>
 -- WRITE-ONLY rollback: reviewed and applied manually. Do not auto-apply.
 
--- 1. Refuse while a node is hidden. The lock makes a hide_node call that started meanwhile wait.
+-- 1. Refuse while a node is hidden. The lock makes a hide_node call that started meanwhile wait. It
+-- must not be ACCESS EXCLUSIVE: a visitor's query locks its table and then reads hidden_nodes through
+-- the policy, while this file goes on to lock those tables, so blocking that read would deadlock.
 do $$
 begin
-  lock table public.hidden_nodes in access exclusive mode;
+  lock table public.hidden_nodes in share row exclusive mode;
   if exists (select 1 from public.hidden_nodes) then
     raise exception 'refusing to roll back: a node is hidden, and this would publish it again';
   end if;
 end
 $$;
 
--- 2. Policies, before the function they use.
+-- 2. Policies, before the function they use. pulse_narratives comes first: its policy reads pulses, so
+-- its readers lock pulse_narratives before pulses, and the other order would deadlock with them.
+drop policy "hidden nodes are not readable" on public.pulse_narratives;
 drop policy "hidden nodes are not readable" on public.nodes;
 drop policy "hidden nodes are not readable" on public.detections;
 drop policy "hidden nodes are not readable" on public.aci_logs;
@@ -34,7 +38,6 @@ drop policy "hidden nodes are not readable" on public.node_habitat;
 drop policy "hidden nodes are not readable" on public.pulses;
 drop policy "hidden nodes are not readable" on public.node_reports;
 drop policy "hidden nodes are not readable" on public.node_status_events;
-drop policy "hidden nodes are not readable" on public.pulse_narratives;
 drop policy "hidden nodes cannot upload" on public.detections;
 drop policy "hidden nodes cannot upload" on public.aci_logs;
 

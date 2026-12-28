@@ -28,6 +28,7 @@ const NODES = {
   H: { id: H, name: 'Itest Hidden', detection: randomUUID(), pulse: randomUUID() },
   V: { id: V, name: 'Itest Visible', detection: randomUUID(), pulse: randomUUID() },
 }
+const NEW_FUNCTIONS = ['hidden_node_ids', 'hide_node', 'unhide_node']
 const HIDE_TABLES = ['nodes', 'detections', 'aci_logs', 'node_habitat', 'pulses', 'pulse_narratives', 'node_reports', 'node_status_events']
 
 // Run `fn` under a savepoint that is always rolled back; a thrown error is a failed check.
@@ -235,6 +236,13 @@ try {
     const shown = await claim()
     ok('claim_node_insights claims it once unhidden', shown.res?.rows.map((x) => x.id).join() === NODES.H.detection, detail(shown))
   })
+  // The hidden test must sit inside the LIMIT, or a hidden node's newer rows would fill every batch.
+  await check('claim_node_insights is not starved by hidden rows', async () => {
+    await mustHide()
+    await q(`update public.detections set detected_at = now() - interval '1 hour' where id = $1`, [NODES.V.detection])
+    const r = await asService('select id from public.claim_node_insights(1) as id')
+    ok('claim_node_insights(1) passes over a newer hidden row', r.res?.rows.map((x) => x.id).join() === NODES.V.detection, detail(r))
+  })
   // Already true before this migration (20261221_function_execute_grants): this guards against the
   // migration granting it back.
   for (const role of ['anon', 'authenticated']) {
@@ -271,6 +279,19 @@ try {
       ok(`${role} can execute hidden_node_ids`, ids.res?.rows[0]?.ids?.join() === H, detail(ids))
     })
   }
+  await check('hidden_nodes and function definitions', async () => {
+    const table = await one(`select relrowsecurity as rls from pg_class where oid = 'public.hidden_nodes'::regclass`)
+    ok('hidden_nodes has RLS enabled', table.rls === true)
+    const fk = await one(`select confdeltype as action from pg_constraint where conrelid = 'public.hidden_nodes'::regclass and contype = 'f' and confrelid = 'public.nodes'::regclass`)
+    ok('hidden_nodes rows go with their node', fk?.action === 'c', JSON.stringify(fk))
+    const { rows } = await q(`
+      select proname as name, prosecdef as definer, provolatile as volatility, coalesce(proconfig::text, '') as config
+      from pg_proc where pronamespace = 'public'::regnamespace and proname = any ($1)`, [NEW_FUNCTIONS])
+    ok('every new function exists once', rows.map((f) => f.name).sort().join() === [...NEW_FUNCTIONS].sort().join(), JSON.stringify(rows))
+    for (const f of rows) ok(`${f.name} is SECURITY DEFINER with a fixed search_path`, f.definer && f.config === '{search_path=public}', JSON.stringify(f))
+    ok('hidden_node_ids is stable', rows.find((f) => f.name === 'hidden_node_ids')?.volatility === 's')
+  })
+
   await check('hidden_node_ids with nothing hidden', async () => {
     const r = await asRole('anon', null, () => attempt('select public.hidden_node_ids() as ids'))
     ok('hidden_node_ids is an empty array, not null, when nothing is hidden', r.res?.rows[0]?.ids?.length === 0, detail(r))
@@ -313,6 +334,11 @@ try {
     // attempt() undoes a failed file whatever it did, so also pin that the refusal comes first.
     const guard = sql.replace(/--.*$/gm, '').split(/raise exception/i)[0]
     ok('rollback checks before it changes anything', !/\b(drop|alter|create|grant|revoke|delete|update)\b/i.test(guard))
+
+    // Either change makes the rollback deadlock with visitors' reads, which one connection cannot show.
+    const code = sql.replace(/--.*$/gm, '')
+    ok('rollback does not block reads of hidden_nodes', /lock table public\.hidden_nodes in share row exclusive mode/i.test(code))
+    ok('rollback drops the pulse_narratives policy first', /^[^;]*on public\.pulse_narratives$/i.test(code.slice(code.search(/drop policy/i)).split(';')[0].trim()))
 
     const r = await unhideNode(H)
     if (r.err) throw r.err
