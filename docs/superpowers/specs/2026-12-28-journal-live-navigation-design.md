@@ -1,7 +1,8 @@
 # The journal page navigates only for the current user and address
 
 - **Date:** 2026-12-28
-- **Status:** design approved by David 2026-12-28 (option 1 below)
+- **Status:** design approved by David 2026-12-28 (option 1 below). Amended the same day, with David's
+  approval, after the review of the implementation: R-1, §4.3 and §7 now allow for the page's own navigation
 - **Issue:** #165. Follows `2026-12-27-journal-late-reads-design.md` (#156, #151)
 - **Lane:** Specced. Depth: `subtle-correctness` (`AGENTS.md`: concurrency). No migration and no `api/`
   change. No control file, unless a lint count falls (§7).
@@ -30,7 +31,8 @@ longer than after a change of user.
 ## 2. Requirements
 
 - **R-1** The page navigates to a user's journal only if that user is still the signed-in user the app was
-  last told about, and the browser's path is still the one the page rendered for.
+  last told about, and the browser's path is still the one the page rendered for. The two navigations that
+  follow a profile (§4.3) are also allowed when the browser's path is already that user's journal.
 - **R-2** R-1 holds in all three places, from the moment the auth callback runs or the router changes the
   address, not from React's next commit.
 - **R-3** When nothing has changed, each of the three navigates as today.
@@ -65,11 +67,19 @@ second from it, so the two strings are equal until the address changes.
 One function in `Journal`, `canOpenJournalOf(userId)`, returns whether `isCurrentUser(userId)` is true and
 the two paths are equal.
 
-- **Profile already loaded, and after the profile read.** Both go through one step: if the profile has a
-  handle and `canOpenJournalOf(user.id)`, navigate as today; otherwise set the profile and set `loading` to
-  false. A page that stays after a skipped navigation therefore shows the user's own journal in place
-  (R-4). That can happen when an address change is undone, or changes only the case of the path, before
-  React commits.
+- **Profile already loaded, and after the profile read.** Both go through one step, which navigates as today
+  if the profile has a handle and either of these holds:
+  - `canOpenJournalOf(user.id)`;
+  - `isCurrentUser(user.id)`, and the browser's path is already `/journal/<that handle>`.
+
+  Otherwise it sets the profile and sets `loading` to false. A page that stays after a skipped navigation
+  therefore shows the user's own journal in place (R-4). That can happen when an address change is undone,
+  or changes only the case of the path, before React commits.
+
+  The second condition is for the page's own navigation. After a claim, or when the two profile reads answer
+  together, the browser is already at the journal while React still shows `/journal/me`, and the effect runs
+  once more. Without this condition it would show the journal in place and load all of it, and the new page
+  would load it again (R-5). With it, the page replaces the address with the same one, as today.
 - **After a claim.** Navigate only if `mountedRef.current` and `canOpenJournalOf(uid)`, where `uid` is the
   user the claim was saved for.
 
@@ -115,7 +125,13 @@ head:
 | Profile read, nothing changed | the user's journal |
 | Claim, nothing changed; and a claim whose refresh finds no row | the new journal |
 
-The PR states the results and that the script is not in the repo. The visual comparison on the PR head
+A second one-off script, set up the same way, runs the page from `e835962` and from the PR head through the
+same steps and compares every query sent (R-5). The two must match, with and without StrictMode, for:
+`/journal/me` with a handle, without one and signed out; another person's journal, signed in and signed
+out; a claim whose refresh finds the row; and a claim whose refresh finds none. In a production build they
+must also match when both profile reads answer in the same task, in either order.
+
+The PR states the results and that the scripts are not in the repo. The visual comparison on the PR head
 (current brand) must be 32/32 `ok`.
 
 If a lint rule's count falls, `.github/lint-baseline.json` is lowered in the same PR, as `AGENTS.md`
