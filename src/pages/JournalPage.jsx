@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import { supabase, MIN_CONFIDENCE } from '../lib/supabase'
@@ -60,7 +60,8 @@ function followOwnerOf(user, profile) {
 
 function Journal({ handle }) {
   const navigate = useNavigate()
-  const { user, loading: authLoading, listener, refreshListener, openSignIn } = useAuth()
+  const { pathname } = useLocation()
+  const { user, loading: authLoading, listener, refreshListener, isCurrentUser, openSignIn } = useAuth()
   const [profile, setProfile] = useState(null)
   const [entries, setEntries] = useState([])
   const [loading, setLoading] = useState(true)
@@ -106,8 +107,24 @@ function Journal({ handle }) {
     return () => { mountedRef.current = false }
   }, [])
 
+  // Whether this page may still send userId to their journal. The signed-in user and the browser's
+  // address both change before the next render; `cancelled` and `mountedRef` change only after it.
+  const canOpenJournalOf = useCallback(
+    userId => isCurrentUser(userId) && window.location.pathname === pathname,
+    [isCurrentUser, pathname],
+  )
+
   useEffect(() => {
     let cancelled = false
+    // Goes to the user's own journal, or shows it here if the user or the address has changed.
+    function openOwnJournal(own) {
+      if (own?.handle && canOpenJournalOf(user.id)) {
+        navigate(`/journal/${own.handle}`, { replace: true })
+        return
+      }
+      setProfile(own)
+      setLoading(false)
+    }
     async function loadProfile() {
       setLoading(true)
       setNotFound(false)
@@ -125,18 +142,13 @@ function Journal({ handle }) {
           return
         }
         if (listener?.handle) {
-          navigate(`/journal/${listener.handle}`, { replace: true })
+          openOwnJournal(listener)
           return
         }
 
         const own = await getListenerByUser(user.id)
         if (cancelled || !mountedRef.current) return
-        if (own?.handle) {
-          navigate(`/journal/${own.handle}`, { replace: true })
-          return
-        }
-        setProfile(own)
-        setLoading(false)
+        openOwnJournal(own)
         return
       }
 
@@ -160,7 +172,7 @@ function Journal({ handle }) {
       setLoading(false)
     })
     return () => { cancelled = true }
-  }, [handle, authLoading, user, listener, navigate, isMeRoute])
+  }, [handle, authLoading, user, listener, navigate, isMeRoute, canOpenJournalOf])
 
   useEffect(() => {
     let cancelled = false
@@ -334,7 +346,7 @@ function Journal({ handle }) {
         avatar_path,
       })
       await refreshListener()
-      if (mountedRef.current) navigate(`/journal/${created.handle}`)
+      if (mountedRef.current && canOpenJournalOf(uid)) navigate(`/journal/${created.handle}`)
     } catch (err) {
       console.warn('Claim failed:', err)
       setClaimError(err.message || 'Could not claim that handle. Try another.')
