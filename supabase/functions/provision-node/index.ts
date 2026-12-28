@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { provisionNode } from "./provision.js"
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -60,46 +61,10 @@ Deno.serve(async (req) => {
     { auth: { autoRefreshToken: false, persistSession: false } },
   )
 
-  // --- step 1: create auth user ---
-  // email is synthetic; node needs no real inbox
-  const emailSlug = crypto.randomUUID()
-  const email = `node-${emailSlug}@magora.internal`
-  const password =
-    crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "")
-
-  const { data: authData, error: authError } = await admin.auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true, // skip email verification flow
+  const { status, body: answer } = await provisionNode({
+    admin,
+    fields: { name, hardware_type, lat, lon, elevation_m, elevation_unit, habitat_type, species_whitelist, owner_id },
+    log: console.error,
   })
-
-  if (authError || !authData.user) {
-    return json({ error: `Auth user creation failed: ${authError?.message}` }, 500)
-  }
-
-  const userId = authData.user.id
-
-  // --- step 2: create nodes row (id = auth user UUID, per Option B) ---
-  const { error: nodeError } = await admin.from("nodes").insert({
-    id: userId,
-    owner_id,
-    name,
-    hardware_type,
-    location: `POINT(${lon} ${lat})`,
-    elevation_m: elevation_m ?? null,
-    // Elevation is stored as-entered; unit records ft vs m (defaults to ft, the fleet convention).
-    elevation_unit: elevation_unit === "m" ? "m" : "ft",
-    habitat_type,
-    is_active: true,
-    species_whitelist: species_whitelist && species_whitelist.length > 0 ? species_whitelist : null,
-  })
-
-  if (nodeError) {
-    // Roll back: delete the auth user so we don't leave orphans
-    await admin.auth.admin.deleteUser(userId)
-    return json({ error: `Node insert failed: ${nodeError.message}` }, 500)
-  }
-
-  // --- return credentials to wizard ---
-  return json({ node_id: userId, email, password })
+  return json(answer, status)
 })
