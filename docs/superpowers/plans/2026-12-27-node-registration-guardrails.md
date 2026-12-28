@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Depth `subtle-correctness`. One PR covers Tasks 1-5. No control file changes.
+- Depth `subtle-correctness`. One PR covers Tasks 1-5; Task 7 is a follow-up PR. No control file changes.
 - Limits: 5 nodes per account per 7 days; 20 nodes that are not hidden per 24 hours across all accounts.
 - Refusal codes, in this order: `node_identity`, `account_hidden_node`, `account_limit`, `daily_limit`.
 - Every new SECURITY DEFINER function sets `search_path = public`. Every new function and table revokes from `public`, `anon` and `authenticated` by name, because Supabase's default privileges grant to the last two. The one exception is `hidden_node_ids()`, which those two roles must be able to execute.
@@ -178,6 +178,7 @@
   - `register_node` returning an error, throwing, or returning an unknown code: `deleteUser`, then `cancel_node_registration`, in that order, then 500.
   - `deleteUser` failing by returned error and by throw: `cancel_node_registration` is still called, and `log` gets the node id. `cancel_node_registration` failing: `log` gets the node id.
   - No `log` call or error body in any case contains the password or the node's email.
+  - A call that never answers counts as failed after `CALL_TIMEOUT_MS = 10_000` (an exported constant, and the default of an optional `timeoutMs` argument): for each of the first check, `createUser` and `register_node`, and for all cleanup steps at once, the same calls, log and 500 as an error. `deleteUser` has answered or timed out before the cancel starts. No timer is left running.
 - [ ] **Step 2: Run it.** Expected: FAIL, the module does not exist.
 - [ ] **Step 3: Implement `provisionNode`,** moving the user creation out of `index.ts`. A 500 body is `{ error: 'Provisioning failed' }`; the cause goes to `log`. `index.ts` keeps CORS, the secret check, JSON parsing and the required-field checks.
 - [ ] **Step 4: Run both commands.** Expected: PASS, and `check-deno: ok (2 function(s))`.
@@ -210,23 +211,25 @@
   - `api/_node_status/notify.js`: `summarizeRegistration({ name, lat, lon, nodeUrl, ownerId, nodeId }) -> string`, and `ALERT_TIMEOUT_MS = 3000` used by `postOperatorAlert`.
 
 - [ ] **Step 1: Write the failing tests for `parseRegistration`.** Every error names its field.
-  - Names accepted: `'a'`, 60 characters, `'  Willow Creek  '` (value `'Willow Creek'`), `'باغ پرندگان'`, `'森の音'`, `'Nest 🐦'`. Refused: `''`, `'   '`, 61 characters, `'a\u0000b'`, `'a\nb'`, `'a\u2028b'`, `'a\u202Eb'`, `'a\u2066b'`, `7`, `['a']`, missing. Length counts code points. Write these characters as escapes in the source.
+  - Names accepted: `'a'`, 60 characters, `'  Willow Creek  '` (value `'Willow Creek'`), `'باغ پرندگان'`, `'森の音'`, `'Nest 🐦'`. Refused: `''`, `'   '`, 61 characters, `'a\u0000b'`, `'a\nb'`, `'a\u2028b'`, `'a\u202Eb'`, `'a\u2066b'`, `'a\uD83D'`, `7`, `['a']`, missing. Length counts code points. Write these characters as escapes in the source.
   - `lat`: `90` and `-90` accepted; `90.01`, `'40'`, `null`, `NaN`, `Infinity` refused. `lon`: the same at `180`.
   - `hardware_type`: each `HARDWARE_OPTIONS` id accepted; `'pi'`, `'constructor'` and missing refused. `habitat_type`: each `HABITAT_OPTIONS` value accepted; `'riparian'` refused.
   - `elevation_unit`: `'ft'`, `'m'` and absent accepted; `'km'` and `null` refused. `elevation_m`: absent and `null` accepted; for feet or no unit, `-1500` and `30000` accepted, `-1501` and `30001` refused; for metres, `-500` and `9000` accepted, `-501` and `9001` refused; `'6300'` refused.
-  - `species_whitelist`: absent, `null`, `[]` and 2,000 names accepted; 2,001 names, a 101-character name, `''` inside it, `[1]` and `'Robin'` refused.
+  - `species_whitelist`: absent, `null`, `[]` and 2,000 names accepted; 2,001 names, a 101-character name, `''`, `'a\u0000'` or `'a\uD83D'` inside it, `[1]` and `'Robin'` refused.
   - A body of `undefined`, `null`, `'x'` or `[]` is refused, not thrown.
 - [ ] **Step 2: Write the failing tests for `notify.js`.**
-  - `summarizeRegistration` contains the coordinates, `nodeUrl`, the owner id and exactly `select public.hide_node('<nodeId>', 'reason');`. For the name `<!channel> & <https://evil.example|x>` it contains `&lt;!channel&gt; &amp; &lt;https://evil.example|x&gt;` and no `<!channel>`.
+  - `summarizeRegistration` contains the coordinates, `nodeUrl`, the owner id and exactly `select public.hide_node('<nodeId>', 'reason');`. For the name `<!channel> & <https://evil.example|x>` it contains `&lt;!channel&gt; &amp; &lt;https://evil.example|x&gt;` and no `<!channel>`. Backticks in a name become `'`, so the only ones in the message surround the hide command, and the message calls the name `named by its registrant`. `summarizeTransition` treats a name the same way.
   - `a webhook that never answers`: stub `fetch` with a promise that settles only by rejecting when `init.signal` aborts. In real time, `postOperatorAlert` resolves with `ok: false` after at least 2.5 and less than 4.5 seconds. The test holds a 6-second timer that fails it, because the timer behind `AbortSignal.timeout` does not keep Node running. `ALERT_TIMEOUT_MS === 3000`. With no `SLACK_WEBHOOK_URL` it sends nothing.
-- [ ] **Step 3: Update `api/register-node.test.mjs`.** `BODY` uses `rpi-4` and `wetland`. The nodes read is no longer an allowed URL, so a leftover `recentNodeCount` fails the test. Add:
+- [ ] **Step 3: Update `api/register-node.test.mjs`.** `BODY` uses `rpi-4` and `wetland`. The nodes read stays, because `recentNodeCount` does (spec §3.6; Task 7 removes both). Add:
+  - 5 recent nodes: 429 with the `account_limit` message and code, and nothing reaches `provision-node`. 4 recent nodes, a failed read and a read that throws all go on.
+  - `provision-node` giving no answer: 502 `Registration did not finish. Please get in touch before trying again.`, and one log line with the account id and no secret.
   - Bad input is 400 with the auth call only; nothing reaches `provision-node`.
   - The body sent to `provision-node` holds the parsed values and the token's `owner_id`.
   - For each refusal code, an upstream 429 or 403 with `{ error, code }` is passed through with the same status and body, and no alert is sent.
   - On success one alert is posted, its text holds `https://portal.test/node/<node_id>` for the request header `host: portal.test`, and it contains neither the returned email nor the password.
   - `a failed alert`: when the webhook rejects, answers 500, never answers (the same stub, answered within 4.5 seconds), or is not configured, the answer is still 200 with the credentials, and one log line holds the node id and not the webhook address, email or password.
 - [ ] **Step 4: Run the three test files.** Expected: FAIL for the reasons above.
-- [ ] **Step 5: Implement.** In `register-node.js`, the order is: method, configuration, session, `parseRegistration`, `provision-node`, alert, answer. Remove `recentNodeCount`, `RATE_WINDOW_DAYS` and `RATE_LIMIT`, and correct the header comment that describes them. In `RegisterNode.jsx`, import the two lists and set `maxLength={60}` on the name input; change nothing else.
+- [ ] **Step 5: Implement.** In `register-node.js`, the order is: method, configuration, session, `parseRegistration`, `recentNodeCount`, `provision-node`, alert, answer. Keep `recentNodeCount`, `RATE_WINDOW_DAYS` and `RATE_LIMIT`, marked temporary with the reason in spec §3.6. In `RegisterNode.jsx`, import the two lists and set `maxLength={60}` on the name input; change nothing else.
 - [ ] **Step 6: Run every command in the Files block.** Expected: all pass.
 - [ ] **Step 7: Commit** (`feat(register): check input, pass refusals through and alert on each new node`)
 
@@ -237,10 +240,23 @@ Each step needs David's or Noah's explicit approval. Record the results on the P
 1. The PR is green at its final head, with every thread resolved.
 2. Read production's definitions of `occurrences_view`, `public_journal_followers`, `claim_node_insights` and `set_node_banner`, their grants, and `pg_policies` for the eight tables. Compare them with the local stack after every migration before `20261228`. Stop on any difference.
 3. Apply `20261228_node_registration_guardrails.sql` with `supabase db query --linked -f <file>`. Then, read only: `hidden_nodes` is empty, the ten restrictive policies exist, and with the public key `hidden_nodes` is refused, `rpc/hide_node` is refused, and the feed and one node page still load.
+   Until step 4 is done, hiding a node does not stop its account from registering, and frees a place in the endpoint's old count.
 4. Deploy `provision-node` from the PR's head. `supabase/config.toml` keeps JWT verification off. Then a POST with no secret answers 401 from the function itself (`{"error":"Unauthorized"}`), which shows the gateway still lets requests through.
 5. Merge. After the deploy, a signed-in POST to `/api/register-node` with `lat: 91` answers 400 and creates nothing.
 6. Confirm by name only that `SLACK_WEBHOOK_URL` is set in Vercel Production. If it is not, David or Noah sets it and redeploys before this work is called done.
 7. The next real registration posts an alert. Until then, report the alert as not yet seen in production.
 8. David updates advisory entry P15: what is enforced, and the accepted risk in spec §1.
 
-Rollback order: revert the merge, redeploy the old `provision-node`, then run the database rollback. It refuses while any node is hidden.
+Rollback order: revert Task 7 if it has merged, revert the merge, redeploy the old `provision-node`, then run the database rollback. It refuses while any node is hidden.
+
+### Task 7: Remove the endpoint's old count (a separate PR, after Task 6 step 5)
+
+**Files:**
+- modify: `api/register-node.js`
+- modify: `api/register-node.test.mjs`
+- command: `node api/register-node.test.mjs`
+
+- [ ] **Step 1: Check** that production runs the new `provision-node` (Task 6 step 4 is recorded on this PR). Otherwise stop: previews would have no limit.
+- [ ] **Step 2: Change the test first:** remove the two `recentNodeCount` tests and the nodes read from the allowed URLs. Run it. Expected: FAIL, an unexpected nodes read.
+- [ ] **Step 3: Remove** `recentNodeCount`, `RATE_WINDOW_DAYS`, `RATE_LIMIT` and their comment. Run it. Expected: PASS.
+- [ ] **Step 4: Commit** (`refactor(register): drop the endpoint's node count, the database enforces it`)

@@ -157,10 +157,19 @@ Hidden nodes do not count towards the 20, so hiding spam frees places for real b
 5. logs the node id if either cleanup step fails, so an operator can finish it by hand;
 6. answers a refusal with `{ error, code }`: 429 for the two limits, 403 for the other two. An unknown
    code is treated as an error;
-7. answers 500 if any call fails. No node remains unless a cleanup step also failed, which is logged.
+7. answers 500 if any call fails. No node remains unless a cleanup step also failed, which is logged;
+8. treats a call with no answer after 10 seconds as failed. Without that, a lost answer would hold the
+   function until the platform stopped it, with no cleanup and no log. If the platform stops it partway,
+   cleanup still cannot run.
 
-`api/register-node.js` drops `recentNodeCount` and passes the refusal through. The wizard already shows
-`error`. Messages:
+`api/register-node.js` passes the refusal through. If `provision-node` gives no answer at all, it answers
+502 with a readable message and logs the account id, because a node may exist.
+
+It keeps its old count of 5 nodes in 7 days (`recentNodeCount`) until the new `provision-node` is live,
+and a follow-up PR then removes it. Every preview deployment calls the production `provision-node`, so an
+endpoint without the count would have no limit from the first push of this PR until step 4 of §5.
+
+The wizard already shows `error`. Messages:
 
 | Code | Message |
 |---|---|
@@ -173,14 +182,15 @@ Hidden nodes do not count towards the 20, so hiding spam frees places for real b
 `api/register-node.js` answers 400 and names the field, before calling `provision-node`, unless:
 
 - `name` is a string of 1 to 60 characters after trimming, with no control characters, line or paragraph
-  separators, or text-direction control characters. The trimmed name is stored.
+  separators, text-direction control characters, or unpaired surrogates. The trimmed name is stored.
 - `lat` and `lon` are finite JSON numbers within ±90 and ±180.
 - `hardware_type` and `habitat_type` are values the wizard offers. The two lists move to one shared
   module that the wizard and the endpoint both import.
 - `elevation_unit` is `ft`, `m` or absent.
 - `elevation_m` is absent, `null`, or a finite number from -1,500 to 30,000 for feet (the default unit)
   or -500 to 9,000 for metres.
-- `species_whitelist` is absent, `null`, or an array of at most 2,000 strings of 1 to 100 characters.
+- `species_whitelist` is absent, `null`, or an array of at most 2,000 strings of 1 to 100 characters,
+  none holding a NUL or an unpaired surrogate, which the database cannot store.
 
 `provision-node` keeps its own required-field check. It is reachable only with the provision secret.
 
@@ -192,8 +202,10 @@ After a successful registration, `api/register-node.js` posts one message throug
 `select public.hide_node('<node id>', 'reason');`
 
 - It never contains the node's email or password, or the account's email.
-- `&`, `<` and `>` in the name are escaped, so a name cannot mention a channel or forge a link. The
-  command contains no text the registrant chose.
+- `&`, `<` and `>` in the name are escaped, so a name cannot mention a channel or forge a link. Its
+  backticks become apostrophes, so it cannot show as code beside the command, and the message says the
+  registrant chose it. The command contains no text the registrant chose. The node-status alert treats
+  names the same way.
 - `postOperatorAlert` gets a 3-second timeout. The endpoint waits for it, because work left running after
   the response may be cut off.
 - A failed, slow or unconfigured webhook does not fail the registration. The endpoint logs the node id
@@ -229,14 +241,16 @@ Each production step needs David's or Noah's explicit approval.
    `claim_node_insights`, `set_node_banner`, and the policies on the eight tables. Stop if they differ from the repo.
 3. Apply the migration. It hides nothing by itself, and the old code keeps working with it.
 4. Deploy `provision-node`, with JWT verification still off. It works with the old endpoint. This comes
-   before the merge, because the new endpoint without it would have no limit at all.
-5. Merge, which deploys the endpoint and the wizard.
+   before the merge, because the new endpoint without it would have only the old, weaker limit. Until this
+   step, hiding a node does not stop its account from registering, and frees a place in the old count.
+5. Merge, which deploys the endpoint and the wizard. A follow-up PR then removes `recentNodeCount`.
 6. Confirm that `SLACK_WEBHOOK_URL` is set in Production, by name only. An old project note says it was
    not. Without it nobody is told about new nodes, so set it before calling this work done.
 7. Update advisory entry P15 with the accepted risk in §1.
 
 **Rollback** runs in reverse: endpoint, then `provision-node`, then the database. The database rollback
-refuses to run while any node is hidden, because dropping the rules would publish that node again.
+refuses to run while any node is hidden, because dropping the rules would publish that node again. If the
+follow-up PR has merged, revert it first, so that the endpoint has its count again.
 
 ## 6. Tests
 
