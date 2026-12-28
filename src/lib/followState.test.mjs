@@ -255,6 +255,16 @@ test('a second read drops the first, whose cancel leaves the second alone', asyn
   assert.deepEqual(r.state, { owner: 'v:q', value: true })
 })
 
+test('a second read drops the first without its cancel being called', async () => {
+  const first = deferred()
+  const r = recorder()
+  const reads = createFollowReads(r.apply)
+  reads.read('v:p', () => first.promise)
+  reads.read('v:p', () => deferred().promise)
+  await resolveAndSettle(first, true)
+  assert.equal(r.applies, 0)
+})
+
 test('the cancel that read returns drops that read', async () => {
   const d = deferred()
   const r = recorder()
