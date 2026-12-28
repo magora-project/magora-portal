@@ -1,11 +1,12 @@
-// Unit test for scripts/db/local-stack.mjs makeWorkspace (no Docker needed).
+// Unit test for scripts/db/local-stack.mjs: ports, makeWorkspace, stackCleanup (no Docker needed).
 // Run: node scripts/db/local-stack.test.mjs
 import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { EventEmitter } from 'node:events'
+import { EventEmitter, once } from 'node:events'
+import { createServer } from 'node:net'
 import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { makeWorkspace, stackCleanup } from './local-stack.mjs'
+import { PORT_BASES, makeWorkspace, pickPorts, portsFree, stackCleanup } from './local-stack.mjs'
 
 let pass = 0, fail = 0
 const ok = (n, c, extra = '') => { if (c) { pass++ } else { fail++; console.log('  FAIL', n, extra) } }
@@ -23,6 +24,36 @@ try {
 } finally {
   rmSync(a, { recursive: true, force: true })
   rmSync(b, { recursive: true, force: true })
+}
+
+// Ports: the CLI's defaults when free, else the next range, and never a guess.
+{
+  const first = pickPorts({ free: () => true })
+  ok('the default ports come first', first.api === 54321 && first.db === 54322 && first.shadow === 54320, JSON.stringify(first))
+  let checked = []
+  const second = pickPorts({ free: (ports) => { checked = ports; return !ports.includes(54322) } })
+  ok('a range with one busy port is skipped whole', second.db === PORT_BASES[1] + 2 && Object.values(second).every((p) => p >= PORT_BASES[1] && p < PORT_BASES[1] + 100), JSON.stringify(second))
+  ok('every port of the range is checked', checked.length === 8 && Object.values(second).every((p) => checked.includes(p)), checked.join())
+  let msg = null
+  try { pickPorts({ free: () => false }) } catch (e) { msg = e.message }
+  ok('no free range is an error', msg?.includes('no free port range'), msg)
+
+  const work = makeWorkspace({ projectId: 'magora-itest', ports: second })
+  try {
+    const config = readFileSync(join(work, 'supabase', 'config.toml'), 'utf8')
+    ok('the workspace config sets the chosen ports', config.includes(`[api]\nport = ${second.api}\n`) && config.includes(`[db]\nport = ${second.db}\nshadow_port = ${second.shadow}\n`))
+    ok('the workspace config keeps the repo\'s settings', config.includes('[functions.provision-node]'))
+  } finally { rmSync(work, { recursive: true, force: true }) }
+
+  for (const host of ['127.0.0.1', '::1', undefined]) {
+    const server = createServer().listen(0, host)
+    await once(server, 'listening')
+    const { port } = server.address()
+    ok(`a port with a listener on ${host ?? 'every address'} is busy`, portsFree([port]) === false)
+    server.close()
+    await once(server, 'close')
+    ok(`the same port is free once ${host ?? 'every address'} is closed`, portsFree([port]) === true)
+  }
 }
 
 // stackCleanup: an interrupt stops the stack once and exits 130; later paths do nothing.
