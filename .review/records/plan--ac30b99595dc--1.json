@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "type": "plan",
+  "slot": "plan",
+  "input": {
+    "kind": "blob",
+    "identity": "ac30b99595dcaefbc15079074e74289d8046b02c",
+    "path": "docs/superpowers/plans/2026-12-27-node-registration-guardrails.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [
+    {
+      "id": "plan--ca768d967463--1#F1",
+      "severity": "P2",
+      "summary": "Setting maxLength={60} counts UTF-16 code units rather than the promised Unicode code points, so the wizard rejects valid names containing supplementary characters (for example, 31 bird emoji); use code-point-aware validation and test that boundary.",
+      "file": "docs/superpowers/plans/2026-12-27-node-registration-guardrails.md",
+      "line": 232,
+      "disposition": {
+        "kind": "fixed",
+        "by": "plan--ac30b99595dc--1"
+      }
+    }
+  ],
+  "supersedes": "plan--ca768d967463--1",
+  "rev": "c649e07020c81ad648d90e676b0c741caa850e88",
+  "tasks": [
+    "T1",
+    "T2",
+    "T3",
+    "T4",
+    "T5",
+    "T6",
+    "T7"
+  ],
+  "createdAt": "2026-12-28T17:17:27.205Z"
+}
