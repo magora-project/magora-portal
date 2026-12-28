@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "type": "prepush",
+  "slot": "correctness",
+  "input": {
+    "kind": "pr",
+    "identity": "0f4de90ef84aea299399722aea17f0cf07eb68f0",
+    "mergeBase": "e835962046587ac7300a9cca733292b4468a2da5",
+    "head": "1eb825ac579999203881990aaa4f52aaf8137638"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [],
+  "supersedes": "correctness--e46c9dd2d2c1--1",
+  "createdAt": "2026-12-28T22:49:08.913Z"
+}
