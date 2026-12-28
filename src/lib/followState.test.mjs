@@ -4,7 +4,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import process from 'node:process'
 import { setImmediate as tick } from 'node:timers/promises'
-import { startOwnedLoad, ownedValue, loadFollowedNodeIds, loadFollowedHandles, loadIsFollowing } from './followState.js'
+import {
+  startOwnedLoad, ownedValue, createFollowReads, loadFollowedNodeIds, loadFollowedHandles, loadIsFollowing,
+} from './followState.js'
 
 const NONE = []
 
@@ -194,4 +196,82 @@ test('loadIsFollowing', async () => {
   for (const result of [{ data: null }, { data: null, error: {} }]) {
     assert.equal(await loadIsFollowing(fakeClient({ listener_follows: [result] }), 'p', 'u'), false)
   }
+})
+
+test('a read that finishes after settle changes nothing', async () => {
+  for (const clicked of [true, false]) {
+    const d = deferred()
+    const r = recorder()
+    const reads = createFollowReads(r.apply)
+    reads.read('v:p', () => d.promise)
+    reads.settle('v:p', clicked)
+    await resolveAndSettle(d, !clicked)
+    assert.deepEqual(r.state, { owner: 'v:p', value: clicked })
+    assert.equal(r.applies, 1)
+  }
+})
+
+test('a late rejection after settle changes nothing', async () => {
+  const d = deferred()
+  const r = recorder()
+  const reads = createFollowReads(r.apply)
+  reads.read('v:p', () => d.promise)
+  reads.settle('v:p', true)
+  await rejectAndSettle(d, new Error('late'))
+  assert.deepEqual(r.state, { owner: 'v:p', value: true })
+  assert.equal(r.applies, 1)
+})
+
+test('a read started after settle applies', async () => {
+  const d = deferred()
+  const r = recorder()
+  const reads = createFollowReads(r.apply)
+  reads.settle('v:p', true)
+  reads.read('v:p', () => d.promise)
+  await resolveAndSettle(d, false)
+  assert.deepEqual(r.state, { owner: 'v:p', value: false })
+})
+
+test('a pending read applies when nothing settles', async () => {
+  const d = deferred()
+  const r = recorder()
+  const reads = createFollowReads(r.apply)
+  reads.read('v:p', () => d.promise)
+  await resolveAndSettle(d, true)
+  assert.deepEqual(r.state, { owner: 'v:p', value: true })
+})
+
+test('a second read drops the first, whose cancel leaves the second alone', async () => {
+  const first = deferred()
+  const second = deferred()
+  const r = recorder()
+  const reads = createFollowReads(r.apply)
+  const cancelFirst = reads.read('v:p', () => first.promise)
+  reads.read('v:q', () => second.promise)
+  cancelFirst()
+  await resolveAndSettle(first, true)
+  assert.equal(r.applies, 0)
+  await resolveAndSettle(second, true)
+  assert.deepEqual(r.state, { owner: 'v:q', value: true })
+})
+
+test('the cancel that read returns drops that read', async () => {
+  const d = deferred()
+  const r = recorder()
+  const reads = createFollowReads(r.apply)
+  reads.read('v:p', () => d.promise)()
+  await resolveAndSettle(d, true)
+  assert.equal(r.applies, 0)
+})
+
+test('a null owner reads nothing and drops the pending read', async () => {
+  const d = deferred()
+  let loads = 0
+  const r = recorder()
+  const reads = createFollowReads(r.apply)
+  reads.read('v:p', () => d.promise)
+  reads.read(null, async () => { loads++; return true })
+  await resolveAndSettle(d, true)
+  assert.equal(loads, 0)
+  assert.equal(r.applies, 0)
 })
