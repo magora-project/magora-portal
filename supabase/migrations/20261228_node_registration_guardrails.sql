@@ -239,17 +239,19 @@ grant execute on function public.cancel_node_registration(uuid) to service_role;
 
 -- ── Read rules ───────────────────────────────────────────────────────────────
 -- The scalar subquery lets Postgres evaluate hidden_node_ids() once per query, not once per row.
+-- On the two large tables, coalesce hides the same rows (and a null answer hides too) but keeps the
+-- planner from expecting almost no rows when there are few nodes, which made it sort long report reads.
 create policy "hidden nodes are not readable" on public.nodes
   as restrictive for select to anon, authenticated
   using (not (id = any ((select public.hidden_node_ids())::uuid[])));
 
 create policy "hidden nodes are not readable" on public.detections
   as restrictive for select to anon, authenticated
-  using (not (node_id = any ((select public.hidden_node_ids())::uuid[])));
+  using (coalesce(not (node_id = any ((select public.hidden_node_ids())::uuid[])), false));
 
 create policy "hidden nodes are not readable" on public.aci_logs
   as restrictive for select to anon, authenticated
-  using (not (node_id = any ((select public.hidden_node_ids())::uuid[])));
+  using (coalesce(not (node_id = any ((select public.hidden_node_ids())::uuid[])), false));
 
 create policy "hidden nodes are not readable" on public.node_habitat
   as restrictive for select to anon, authenticated

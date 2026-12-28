@@ -7,6 +7,8 @@
 //
 // 1. Speed: with every earlier migration applied and 500,000 detections, it measures the map's and the
 //    node page's reads as anon. It then applies the migration, hides 10 of the 20 nodes and measures again.
+//    A report's deep page read gets its own shape, 3 uneven nodes and nothing hidden: with few nodes a hide
+//    policy can make Postgres expect almost no rows and choose a sort (spec §3.2).
 // 2. Concurrency: with one place left, two connections call register_node at once. The same scenario then
 //    runs against a copy of register_node with no lock, where both callers must succeed: that proves the
 //    scenario can fail.
@@ -92,6 +94,15 @@ const QUERIES = [
     order by public.aci_logs.recorded_at desc limit 24 offset 0`) },
 ]
 
+// api/_report/payload.js detectionRows(), 100 pages into the largest node's year.
+const REPORT_NODES = [300_000, 170_000, 30_000] // detections per node, over 300 days
+const REPORT_QUERY = { name: 'long report page', rows: [1000, 1000], sql: postgrest(`
+    select public.detections.species_name, public.detections.confidence, public.detections.detected_at
+    from public.detections
+    where ${NOT_QUARANTINED} and public.detections.node_id = '${nodeId(1)}' and ${CONFIDENT}
+      and public.detections.detected_at >= now() - interval '365 days' and public.detections.detected_at < now()
+    order by public.detections.detected_at asc limit 1000 offset 100000`) }
+
 // ── Reading a plan (EXPLAIN's JSON) ──────────────────────────────────────────
 export function planNodes(plan) {
   return [plan, ...(plan.Plans ?? []).flatMap(planNodes)]
@@ -104,6 +115,11 @@ export function scans(plan) {
 
 export function indexesUsed(plan) {
   return [...new Set(planNodes(plan).map((n) => n['Index Name']).filter(Boolean))].sort()
+}
+
+// The plan's node types, outermost first, without the InitPlans that the policies add.
+export function planShape(plan) {
+  return [plan['Node Type'], ...(plan.Plans ?? []).filter((p) => p['Parent Relationship'] !== 'InitPlan').flatMap(planShape)]
 }
 
 // What is wrong with how the plan calls hidden_node_ids(), as a list. It must be the output of an
@@ -132,15 +148,38 @@ export function median(values) {
 }
 
 // ── Fixture and measurement ──────────────────────────────────────────────────
-async function seed(q) {
+async function prepare(q) {
   // Autovacuum off, so nothing but the migration changes between the two measurements.
   for (const t of ['nodes', 'species', 'detections', 'aci_logs']) await q(`alter table public.${t} set (autovacuum_enabled = false)`)
+  await q(`insert into public.species (common_name, scientific_name, guild, migratory_status, indicator_status)
+           select 'Check Wren ' || n, 'Checkus wrenus' || n, 'omnivore', 'resident', 'none' from generate_series(1, ${SPECIES}) n`)
+}
+
+// Replaces every node and everything that hangs off one.
+async function seedNodes(q, count) {
+  await q('truncate public.nodes cascade')
   await q(`insert into public.nodes (id, name, location, habitat_type, created_at)
            select ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, 'Check node ' || n,
                   st_setsrid(st_makepoint(-110 - n * 0.1, 32), 4326), 'desert', now() - interval '90 days'
-           from generate_series(1, ${NODES}) n`)
-  await q(`insert into public.species (common_name, scientific_name, guild, migratory_status, indicator_status)
-           select 'Check Wren ' || n, 'Checkus wrenus' || n, 'omnivore', 'resident', 'none' from generate_series(1, ${SPECIES}) n`)
+           from generate_series(1, $1) n`, [count])
+}
+
+async function seedReport(q) {
+  await seedNodes(q, REPORT_NODES.length)
+  await q('alter table public.detections disable trigger user')
+  const each = REPORT_NODES.map((rows, i) =>
+    `select '${nodeId(i + 1)}'::uuid as node_id, g, now() - interval '300 days' * (1 - g / ${rows}.0) as at from generate_series(1, ${rows}) g`)
+  await q(`insert into public.detections (node_id, species_id, species_name, raw_label, detected_at, confidence, range_status)
+           select x.node_id, s.id, s.common_name, s.common_name || '_' || s.scientific_name, x.at, 0.9, 'plausible'
+           from (${each.join(' union all ')}) x
+           join (select *, row_number() over (order by id) - 1 as i from public.species where common_name like 'Check Wren %') s
+             on s.i = x.g % ${SPECIES}
+           order by x.at`)
+  await q('alter table public.detections enable trigger user')
+}
+
+async function seed(q) {
+  await seedNodes(q, NODES)
   // Oldest first, as rows really arrive. The nodes take turns, so each has rows across all 60 days.
   await q('alter table public.detections disable trigger user')
   await q(`insert into public.detections (node_id, species_id, species_name, raw_label, detected_at, confidence, range_status)
@@ -176,19 +215,20 @@ async function measure(q, sql) {
   } finally { await q('ROLLBACK') }
 }
 
-async function measureAll(q) {
+async function measureAll(q, queries) {
   await q('analyze')
   const results = []
-  for (const { sql } of QUERIES) results.push(await measure(q, sql))
+  for (const { sql } of queries) results.push(await measure(q, sql))
   return results
 }
 
 const unique = (list) => [...new Set(list)]
 const allIndexes = (m) => unique(m.plans.flatMap(indexesUsed)).sort().join(', ') || 'none'
+const allShapes = (m) => unique(m.plans.map((p) => planShape(p).join(' < '))).join(' | or | ')
 const allScans = (m) => unique(m.plans.map((p) => scans(p).join('; '))).join(' | or | ')
 
-function speedChecks(before, after) {
-  return QUERIES.flatMap(({ name, rows }, i) => {
+function speedChecks(queries, before, after) {
+  return queries.flatMap(({ name, rows }, i) => {
     const [b, a] = [before[i], after[i]]
     return [
       [`${name}: returns ${rows[0]} rows before and ${rows[1]} after`, () =>
@@ -203,6 +243,9 @@ function speedChecks(before, after) {
     ]
   })
 }
+
+const shapeCheck = (b, a) => [`${REPORT_QUERY.name}: keeps the same plan`, () =>
+  allShapes(b) === allShapes(a) || `before: ${allShapes(b)}; after: ${allShapes(a)}`]
 
 // ── Concurrency ──────────────────────────────────────────────────────────────
 const REGISTER = 'public.register_node(uuid, uuid, text, text, double precision, double precision, double precision, text, text, jsonb)'
@@ -326,22 +369,31 @@ async function main() {
     const [db, first, second] = [await open(), await open(), await open()]
     const query = (client) => (sql, params) => client.query(sql, params)
     const q = query(db)
+    await prepare(q)
+    await seedReport(q)
+    const [reportBefore] = await measureAll(q, [REPORT_QUERY])
     await seed(q)
     console.log(`node-registration-check: seeded ${NODES} nodes, ${DETECTIONS} detections and ${ACI_LOGS} aci_logs`)
-    const before = await measureAll(q)
+    const before = await measureAll(q, QUERIES)
     await applyFiles(migrator, [files[at]])
     for (const id of HIDDEN_IDS) await q(`select public.hide_node($1, 'speed check')`, [id])
-    const after = await measureAll(q)
+    const after = await measureAll(q, QUERIES)
+    await seedReport(q) // also empties hidden_nodes
+    const [reportAfter] = await measureAll(q, [REPORT_QUERY])
+    if ((await q('select 1 from public.hidden_nodes')).rowCount > 0) throw new Error('the report shape must have nothing hidden')
 
-    console.log(`node-registration-check: medians of ${RUNS} runs as anon, planning plus execution; after = ${MIGRATION} applied and ${HIDDEN} nodes hidden`)
-    QUERIES.forEach(({ name }, i) => {
+    const all = [...QUERIES, REPORT_QUERY]
+    before.push(reportBefore)
+    after.push(reportAfter)
+    console.log(`node-registration-check: medians of ${RUNS} runs as anon, planning plus execution; after = ${MIGRATION} applied and ${HIDDEN} nodes hidden (none for ${REPORT_QUERY.name})`)
+    all.forEach(({ name }, i) => {
       console.log(`  ${name}: ${before[i].ms.toFixed(2)} ms before, ${after[i].ms.toFixed(2)} ms after`)
       console.log(`    before: ${allScans(before[i])}`)
       console.log(`    after:  ${allScans(after[i])}`)
     })
 
     const sessions = { first: query(first), second: query(second), watch: q }
-    const failed = await runChecks([...speedChecks(before, after), ...concurrencyChecks(sessions)], { q })
+    const failed = await runChecks([...speedChecks(all, before, after), shapeCheck(reportBefore, reportAfter), ...concurrencyChecks(sessions)], { q })
     console.log(`node-registration-check: ${failed === 0 ? 'all checks passed' : `${failed} check(s) failed`}`)
     return failed === 0 ? 0 : 1
   } catch (e) {
