@@ -222,7 +222,7 @@
   - `a webhook that never answers`: stub `fetch` with a promise that settles only by rejecting when `init.signal` aborts. In real time, `postOperatorAlert` resolves with `ok: false` after at least 2.5 and less than 4.5 seconds. The test holds a 6-second timer that fails it, because the timer behind `AbortSignal.timeout` does not keep Node running. `ALERT_TIMEOUT_MS === 3000`. With no `SLACK_WEBHOOK_URL` it sends nothing.
 - [ ] **Step 3: Update `api/register-node.test.mjs`.** `BODY` uses `rpi-4` and `wetland`. The nodes read stays, because `recentNodeCount` does (spec §3.6; Task 7 removes both). Add:
   - 5 recent nodes: 429 with the `account_limit` message and code, and nothing reaches `provision-node`. 4 recent nodes, a failed read and a read that throws all go on.
-  - `provision-node` giving no answer: 502 `Registration did not finish. Please get in touch before trying again.`, and one log line with the account id and no secret.
+  - `provision-node` giving no usable answer: 502 `Registration did not finish. Please get in touch before trying again.`, no alert, and one log line with the account id and no secret. Cases: the request fails, is never answered, or its body never arrives; a 200 without a `node_id`, of `null`, or that is not JSON. The limit is `PROVISION_TIMEOUT_MS = 60_000`, exported, passed to `AbortSignal.timeout`, and more than five times `CALL_TIMEOUT_MS`.
   - Bad input is 400 with the auth call only; nothing reaches `provision-node`.
   - The body sent to `provision-node` holds the parsed values and the token's `owner_id`.
   - For each refusal code, an upstream 429 or 403 with `{ error, code }` is passed through with the same status and body, and no alert is sent.

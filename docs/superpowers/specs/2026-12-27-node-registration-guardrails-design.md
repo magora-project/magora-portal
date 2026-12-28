@@ -170,8 +170,10 @@ Hidden nodes do not count towards the 20, so hiding spam frees places for real b
    - the cancel or the auth user's deletion itself fails or gives no answer in time: a node may remain, and
      the log has its id (steps 5 and 7).
 
-`api/register-node.js` passes the refusal through. If `provision-node` gives no answer at all, it answers
-502 with a readable message and logs the account id, because a node may exist.
+`api/register-node.js` passes the refusal through. If `provision-node` gives no usable answer, it answers
+502 with a readable message and logs the account id, because a node may exist. That covers a failed
+request, no complete answer within 60 seconds (longer than the five calls `provision-node` may make), and
+a success without a node id.
 
 It keeps its old count of 5 nodes in 7 days (`recentNodeCount`) until the new `provision-node` is live,
 and a follow-up PR then removes it. Every preview deployment calls the production `provision-node`, so an

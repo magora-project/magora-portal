@@ -51,6 +51,16 @@ async function recentNodeCount(url, anonKey, ownerId) {
   }
 }
 
+// How long to wait for provision-node, answer body included. It makes at most five calls of 10 seconds
+// each (CALL_TIMEOUT_MS in its provision.js), so past this it is not going to answer.
+export const PROVISION_TIMEOUT_MS = 60_000
+
+// The node may exist all the same, if only its answer was lost. `why` must hold no secret.
+function noAnswer(res, ownerId, why) {
+  console.error('register-node: no usable answer from provision-node, a node may exist for account', ownerId, why)
+  return res.status(502).json({ error: 'Registration did not finish. Please get in touch before trying again.' })
+}
+
 // Tells the operators about a new node. The node already exists, so nothing that goes wrong here may keep
 // its credentials from the steward. The cause is not logged: it can quote the webhook's address.
 async function alertOperators(req, node, ownerId, nodeId) {
@@ -108,12 +118,10 @@ export default async function handler(req, res) {
         // Authoritative: the verified caller. Any owner_id in the request body is ignored.
         owner_id: caller.userId,
       }),
+      signal: AbortSignal.timeout(PROVISION_TIMEOUT_MS),
     })
   } catch (e) {
-    // The node may exist all the same, if only the answer was lost. Only the error's name is logged: its
-    // message can quote a header.
-    console.error('register-node: no answer from provision-node, a node may exist for account', caller.userId, e?.name)
-    return res.status(502).json({ error: 'Registration did not finish. Please get in touch before trying again.' })
+    return noAnswer(res, caller.userId, e?.name) // its message can quote a header
   }
 
   const data = await upstream.json().catch(() => ({}))
@@ -126,9 +134,11 @@ export default async function handler(req, res) {
     return res.status(upstream.status).json({ error: data?.error || 'Provisioning failed' })
   }
 
+  // A success whose body was cut off or is not the credentials. The wizard could do nothing with it.
+  if (!data?.node_id) return noAnswer(res, caller.userId, 'success without a node id')
+
   // Waited for: work left running after the response may be cut off.
-  if (data?.node_id) await alertOperators(req, node, caller.userId, data.node_id)
-  else console.error('register-node: provision-node answered without a node id, no alert sent')
+  await alertOperators(req, node, caller.userId, data.node_id)
 
   // Node credentials (node_id / email / password) pass straight through to the wizard, which
   // shows them once and writes them into magora-config.json. Never logged.

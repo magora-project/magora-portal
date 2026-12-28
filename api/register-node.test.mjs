@@ -4,7 +4,8 @@
 // Run: node api/register-node.test.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import handler from './register-node.js'
+import { CALL_TIMEOUT_MS } from '../supabase/functions/provision-node/provision.js'
+import handler, { PROVISION_TIMEOUT_MS } from './register-node.js'
 
 const ENV = {
   VITE_SUPABASE_URL: 'https://sb.test', VITE_SUPABASE_ANON_KEY: 'anon', PROVISION_SECRET: 'provision-secret',
@@ -38,7 +39,7 @@ function withFetch(auth, fn, {
     calls.push({ url: u, query, headers: init.headers, body: init.body ? JSON.parse(init.body) : null })
     if (u === AUTH) return auth()
     if (u === NODES) return nodes()
-    if (u === PROVISION) return provision()
+    if (u === PROVISION) return provision(init)
     if (webhook && u === WEBHOOK) return webhook(init)
     unexpected.push(u)
     throw new Error(`unexpected fetch in test: ${u}`)
@@ -194,13 +195,37 @@ test('4 recent nodes, or a count that cannot be read, go on to provision-node', 
   }
 })
 
-test('no answer from provision-node is a readable 502, logged with the account', async t => {
-  const log = t.mock.method(console, 'error', () => {})
-  await withFetch(signedIn, async calls => {
-    assertRefused(await post({ headers: SIGNED_IN }), 502,
-      'Registration did not finish. Please get in touch before trying again.', calls, [AUTH, NODES, PROVISION])
-  }, { provision: () => { throw new TypeError(`bad header value: ${ENV.PROVISION_SECRET}`) } })
-  assert.deepEqual(logged(log), ['register-node: no answer from provision-node, a node may exist for account u1 TypeError'])
+// Rejects when the request's signal aborts, and otherwise never settles.
+const untilAborted = ({ signal }) => new Promise((_, reject) => {
+  signal?.addEventListener('abort', () => reject(signal.reason))
+})
+// The real limit is a minute, so the signal is made to fire at once and only asked for the right time.
+for (const [what, provision, why] of [
+  ['a request that fails', () => { throw new TypeError(`bad header value: ${ENV.PROVISION_SECRET}`) }, 'TypeError'],
+  ['a request that is never answered', untilAborted, 'TimeoutError'],
+  ['a body that never arrives', init => ({ ok: true, status: 200, json: () => untilAborted(init) }), 'success without a node id'],
+  ['a success without a node id', () => reply(200, { email: CREDENTIALS.email }), 'success without a node id'],
+  ['a success of null', () => reply(200, null), 'success without a node id'],
+  ['a success that is not JSON', () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('bad JSON') } }), 'success without a node id'],
+]) {
+  test(`no usable answer from provision-node is a readable 502 and no alert: ${what}`, { timeout: 5000 }, async t => {
+    const log = t.mock.method(console, 'error', () => {})
+    const timeout = t.mock.method(AbortSignal, 'timeout', () => {
+      const c = new AbortController()
+      setTimeout(() => c.abort(new DOMException('timed out', 'TimeoutError')), 20)
+      return c.signal
+    })
+    await withFetch(signedIn, async calls => {
+      assertRefused(await post({ headers: SIGNED_IN }), 502,
+        'Registration did not finish. Please get in touch before trying again.', calls, [AUTH, NODES, PROVISION])
+    }, { provision })
+    assert.deepEqual(timeout.mock.calls.map(c => c.arguments), [[PROVISION_TIMEOUT_MS]])
+    assert.deepEqual(logged(log), [`register-node: no usable answer from provision-node, a node may exist for account u1 ${why}`])
+  })
+}
+
+test('the endpoint outwaits the five calls provision-node may make', () => {
+  assert.ok(PROVISION_TIMEOUT_MS > 5 * CALL_TIMEOUT_MS)
 })
 
 // Only a refusal carries a code: a platform error's code and message stay on the server.
@@ -231,25 +256,6 @@ test('a new node sends one alert', () =>
     assert.ok(!text.includes('<!channel>'), text)
     assert.doesNotMatch(text, SECRET)
   }))
-
-// Such a success is answered as it came, but an alert could not name the node.
-test('a success without a node id sends no alert', async t => {
-  const log = t.mock.method(console, 'error', () => {})
-  for (const [provision, payload] of [
-    [() => reply(200, { email: CREDENTIALS.email }), { email: CREDENTIALS.email }],
-    [() => reply(200, null), null],
-    [() => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('bad JSON') } }), {}],
-  ]) {
-    log.mock.resetCalls()
-    await withFetch(signedIn, async calls => {
-      const res = await post({ headers: SIGNED_IN })
-      assert.equal(res.statusCode, 200)
-      assert.deepEqual(res.payload, payload)
-      assert.deepEqual(calls.map(c => c.url), [AUTH, NODES, PROVISION])
-    }, { provision })
-    assert.deepEqual(logged(log), ['register-node: provision-node answered without a node id, no alert sent'])
-  }
-})
 
 // Each still answers with the credentials, and logs only the node id. Returns how long it took.
 async function assertAlertFails(t, webhook, headers = SIGNED_IN) {

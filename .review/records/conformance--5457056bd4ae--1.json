@@ -1,0 +1,95 @@
+{
+  "schema": 1,
+  "type": "conformance",
+  "slot": "conformance",
+  "input": {
+    "kind": "pr",
+    "identity": "5457056bd4aea2b099fb8f9229b5ede2d6ccc8a1",
+    "mergeBase": "e835962046587ac7300a9cca733292b4468a2da5",
+    "head": "e399ac327dc15927c763b49fc723c619c68738de"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "fail",
+  "findings": [
+    {
+      "id": "D37",
+      "severity": "P2",
+      "summary": "D37: Spec §3.6 promises a readable 502 and an account-id log when provision-node gives no answer, but the fetch has no timeout and the test only simulates rejection, so a stalled request waits until platform termination without that response or log.",
+      "file": "api/register-node.js",
+      "line": 103
+    }
+  ],
+  "supersedes": null,
+  "conformance": {
+    "tasks": [
+      "T1",
+      "T2",
+      "T3",
+      "T4",
+      "T5"
+    ],
+    "deviations": [
+      "D37"
+    ],
+    "commands": [
+      {
+        "cmd": "npm run test:db -- --only node-registration-guardrails",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run check:migrations",
+        "exit": 0
+      },
+      {
+        "cmd": "node scripts/db/node-registration-check.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "node scripts/db/local-stack.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "node supabase/functions/provision-node/provision.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run check:deno",
+        "exit": 0
+      },
+      {
+        "cmd": "node api/_lib/registration.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "node api/_node_status/notify.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "node api/register-node.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "npm test",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run lint:ratchet",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run build",
+        "exit": 0
+      }
+    ],
+    "plan": {
+      "path": "docs/superpowers/plans/2026-12-27-node-registration-guardrails.md",
+      "blob": "ac30b99595dcaefbc15079074e74289d8046b02c"
+    }
+  },
+  "createdAt": "2026-12-28T17:35:49.135Z"
+}
