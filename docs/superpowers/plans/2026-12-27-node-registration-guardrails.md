@@ -80,8 +80,9 @@
       as restrictive for select to anon, authenticated
       using (not (node_id = any ((select public.hidden_node_ids())::uuid[])));
     ```
+    On `detections` and `aci_logs` the SELECT condition is then wrapped as `coalesce(not (node_id = any ((select public.hidden_node_ids())::uuid[])), false)` (Task 3 Step 5; spec §3.2).
   - On `pulse_narratives`, the same policy name with `using (exists (select 1 from public.pulses p where p.id = pulse_id))`. RLS on `pulses` applies inside it.
-  - On `detections` and `aci_logs`, `"hidden nodes cannot upload"`, restrictive, `for insert to anon, authenticated`, `with check` of the same expression.
+  - On `detections` and `aci_logs`, `"hidden nodes cannot upload"`, restrictive, `for insert to anon, authenticated`, `with check` of the unwrapped expression above.
   - `alter view public.occurrences_view set (security_invoker = true)`.
   - `create or replace` of `public_journal_followers`, `claim_node_insights` and `set_node_banner` from their latest definitions, each adding only the hidden-node condition. No grant statements for these three; `create or replace` keeps their grants. In `set_node_banner`, the hidden check raises `node not found` where the unknown id does.
 - [ ] **Step 4: Write the rollback.** It locks `hidden_nodes`, raises if it holds any row, then drops the policies before the functions they use, restores the three definitions and the view option, and drops the table. It does not grant `claim_node_insights` to client roles. Its header says to put the old `provision-node` back first.
@@ -127,11 +128,17 @@
 
 **Files:**
 - create: `scripts/db/node-registration-check.mjs`
+- modify: `supabase/migrations/20261228_node_registration_guardrails.sql` (two policies, Step 5)
+- modify: `scripts/db/local-stack.mjs` (free ports, so another project's local stack does not block these tests; approved by David 2026-12-27)
+- modify: `scripts/db/local-stack.test.mjs`
 - existing: `scripts/db/insight-lockdown-check.mjs` (the pattern: own stack, exit codes 0, 1 and 2)
 - existing: `scripts/db/apply-migrations.mjs`
 - existing: `src/lib/mapSections.js`
 - existing: `src/pages/NodePage.jsx`
+- existing: `api/_report/payload.js`
 - command: `node scripts/db/node-registration-check.mjs`
+- command: `node scripts/db/local-stack.test.mjs`
+- command: `npm run test:db -- --only node-registration-guardrails`
 
 **Interfaces:**
 - Consumes: Task 1 and 2's functions.
@@ -144,8 +151,9 @@
 - [ ] **Step 2: Speed checks**, for each query: the set of indexes used is unchanged; after the migration, `hidden_node_ids` appears in the `Output` of at least one `InitPlan` node, every such node has `Actual Loops` = 1, and it appears in no `Filter`, `Index Cond` or `Output` elsewhere; the median grows by at most 10 ms. Print both medians.
 - [ ] **Step 3: Concurrency checks** `one place left, two callers`, once for the account limit (4 recent nodes for one owner) and once for the daily limit (19 recent nodes, two different owners). Two connections each open a transaction. The first calls `register_node` and holds; the second calls it and must still be waiting after 500 ms (read `wait_event_type = 'Lock'` from `pg_stat_activity`). Commit the first. Assert the results are `null` and the limit's code, and that exactly one row was added.
 - [ ] **Step 4: Prove the lock matters.** Replace `register_node` on the local stack with a copy that has no lock line and run the same scenario. The script fails itself unless both callers then succeed. Restore the real function afterwards.
-- [ ] **Step 5: Run** `node scripts/db/node-registration-check.mjs`. Expected: every line PASS, exit 0. If a speed check fails, stop and go back to spec §3.2; do not raise the bar.
-- [ ] **Step 6: Commit** (`test(db): simultaneous node registrations and read speed`)
+- [ ] **Step 5: The long-report read** (amended 2026-12-27, approved by David). Add a second shape: 3 nodes with 300,000, 170,000 and 30,000 detections over 300 days, and nothing hidden. As `anon`, measure `detectionRows` in `api/_report/payload.js` for the largest node over 365 days, `limit 1000 offset 100000`, with literal values, before and after the migration. Checks, on top of Step 2's: it returns 1,000 rows both times, and its list of plan node types, leaving out `InitPlan` subtrees, is unchanged. With the unwrapped policies the plan gains a `Sort`: see this check FAIL first. Then wrap the SELECT condition of `detections` and `aci_logs` as Task 1 Step 3 says, and see it PASS.
+- [ ] **Step 6: Run** every command in the Files block. Expected: every line PASS, exit 0. If a speed check fails, stop and go back to spec §3.2; do not raise the bar. The two rare reads accepted in spec §4 are not measured here.
+- [ ] **Step 7: Commit** (`test(db): simultaneous node registrations and read speed`; for the amendment, `fix(db): keep long report reads on their index under the hide policies`)
 
 ### Task 4: `provision-node` uses the limits
 

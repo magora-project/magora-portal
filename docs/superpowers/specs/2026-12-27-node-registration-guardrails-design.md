@@ -76,6 +76,11 @@ the repo does not show.
 The policies call the function inside a scalar subquery, so Postgres evaluates it once per query and not
 once per row.
 
+On `detections` and `aci_logs` the condition is wrapped in `coalesce(..., false)` (amended 2026-12-27,
+approved by David). It hides the same rows, and a row whose condition has no answer stays hidden.
+Without it, Postgres guesses that almost no rows pass when there are only a few nodes, and picks a sort
+that made a long report's page read take about 60 ms instead of 22 ms, even with nothing hidden.
+
 The steward does not see a hidden node either, and neither does the node itself.
 
 ### 3.3 Paths that bypass RLS
@@ -208,6 +213,12 @@ After a successful registration, `api/register-node.js` posts one message throug
   reasons.
 - The nightly report cron no longer lists a hidden node, not even as skipped. After an unhide, the
   node-status check may report the gap as an offline period.
+- Two rare reads stay slower than the bar in §6 (accepted by David, 2026-12-27; local figures for 500,000
+  detections):
+  - opening a hidden node's page by its direct link: detections take 42-51 ms and `aci_logs` 17-22 ms,
+    from under 1 ms, to find nothing;
+  - the map feed after hiding a node that flooded it: about 0.1 ms for each 1,000 hidden rows newer than
+    the 50th visible one, so about 19 ms for 200,000. It fades as visible rows arrive.
 
 ## 5. Rollout
 
@@ -259,9 +270,12 @@ node page queries and the map's node query before and after, using `EXPLAIN (ANA
 when each keeps its index use, evaluates `hidden_node_ids()` once, and adds at most 10 ms to the median.
 If one fails, stop and revisit §3.2.
 
+Do the same for a report's page read, 100,000 rows into one node's detections, with 3 unevenly sized
+nodes and nothing hidden. That is the shape on which the plan changed (§3.2). The two rare reads in §4 are
+not held to the bar.
+
 ## 7. Open questions
 
-- **How a Pi reacts to refused uploads.** Its software is in another repo. If it retries forever or fills
-  its disk, that affects only a hidden node's own hardware. The plan includes reading that code; it does
-  not block this work.
+- **How a Pi reacts to refused uploads.** Settled: its software logs the refusal and drops the record, so
+  nothing grows on the device (`magora-acoustic-biodiversity` 24503ae, `firmware/detect.py`).
 - **The limits, 5 and 20,** are starting values. Changing them takes a migration.
