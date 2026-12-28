@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
-import { HARDWARE_OPTIONS, HABITAT_OPTIONS, MAX_NAME_LENGTH } from '../lib/nodeOptions'
+import { HARDWARE_OPTIONS, HABITAT_OPTIONS, MAX_NAME_LENGTH, nameError } from '../lib/nodeOptions'
 
 const C = {
   bg: 'var(--c-forest-bg)', card: 'var(--c-forest-card)', border: 'var(--c-forest-border)',
@@ -256,7 +256,10 @@ export default function RegisterNode() {
             <label style={label}>Node name</label>
             <input style={inp} placeholder="e.g. backyard-node" value={form.nodeName} onChange={e => update('nodeName', [...e.target.value].slice(0, MAX_NAME_LENGTH).join(''))} />
           </div>
-          <button style={{ ...btn, opacity: form.nodeName ? 1 : 0.5 }} onClick={() => form.nodeName && setStep(2)}>
+          {form.nodeName && nameError(form.nodeName) && (
+            <div style={{ color: 'var(--c-forest-form-error)', fontSize: '13px', marginBottom: '10px' }}>Node {nameError(form.nodeName)}</div>
+          )}
+          <button style={{ ...btn, opacity: nameError(form.nodeName) ? 0.5 : 1 }} onClick={() => !nameError(form.nodeName) && setStep(2)}>
             Continue
           </button>
         </div>

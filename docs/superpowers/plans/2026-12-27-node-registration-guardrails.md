@@ -206,7 +206,7 @@
 **Interfaces:**
 - Consumes: the `{ error, code }` answers from Task 4.
 - Produces:
-  - `src/lib/nodeOptions.js`: `HARDWARE_OPTIONS` and `HABITAT_OPTIONS`, moved unchanged from `RegisterNode.jsx`, and `MAX_NAME_LENGTH = 60`, which the wizard and `parseRegistration` both use.
+  - `src/lib/nodeOptions.js`: `HARDWARE_OPTIONS` and `HABITAT_OPTIONS`, moved unchanged from `RegisterNode.jsx`, `MAX_NAME_LENGTH = 60`, and `nameError(value) -> string | null` (why a name is refused). The wizard and `parseRegistration` both use `nameError`.
   - `api/_lib/registration.js`: `parseRegistration(body) -> { error: string } | { value: { name, hardware_type, lat, lon, elevation_m, elevation_unit, habitat_type, species_whitelist } }`.
   - `api/_node_status/notify.js`: `summarizeRegistration({ name, lat, lon, nodeUrl, ownerId, nodeId }) -> string`, and `ALERT_TIMEOUT_MS = 3000` used by `postOperatorAlert`.
 
@@ -229,7 +229,7 @@
   - On success one alert is posted, its text holds `https://portal.test/node/<node_id>` for the request header `host: portal.test`, and it contains neither the returned email nor the password.
   - `a failed alert`: when the webhook rejects, answers 500, never answers (the same stub, answered within 4.5 seconds), or is not configured, the answer is still 200 with the credentials, and one log line holds the node id and not the webhook address, email or password.
 - [ ] **Step 4: Run the three test files.** Expected: FAIL for the reasons above.
-- [ ] **Step 5: Implement.** In `register-node.js`, the order is: method, configuration, session, `parseRegistration`, `recentNodeCount`, `provision-node`, alert, answer. Keep `recentNodeCount`, `RATE_WINDOW_DAYS` and `RATE_LIMIT`, marked temporary with the reason in spec §3.6. In `RegisterNode.jsx`, import the two lists and `MAX_NAME_LENGTH`, and cut what is typed in the name input to that many code points; change nothing else. Do not use `maxLength`: it counts UTF-16 units, so it would stop an emoji name at 30. A test runs the input's own expression on 60 and 61 letters and on 60 and 61 emoji.
+- [ ] **Step 5: Implement.** In `register-node.js`, the order is: method, configuration, session, `parseRegistration`, `recentNodeCount`, `provision-node`, alert, answer. Keep `recentNodeCount`, `RATE_WINDOW_DAYS` and `RATE_LIMIT`, marked temporary with the reason in spec §3.6. In `RegisterNode.jsx`, import the two lists, `MAX_NAME_LENGTH` and `nameError`, and cut what is typed in the name input to that many code points. Continue on step 1 goes on only when `nameError` returns null, and a refused name shows the reason there, because step 1 is the only place the name can be edited. A test runs the button's own handler on refused and accepted names. Change nothing else. Do not use `maxLength`: it counts UTF-16 units, so it would stop an emoji name at 30. A test runs the input's own expression on 60 and 61 letters and on 60 and 61 emoji.
 - [ ] **Step 6: Run every command in the Files block.** Expected: all pass.
 - [ ] **Step 7: Commit** (`feat(register): check input, pass refusals through and alert on each new node`)
 

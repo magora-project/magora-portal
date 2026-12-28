@@ -5,7 +5,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { parseRegistration } from './registration.js'
-import { HARDWARE_OPTIONS, HABITAT_OPTIONS, MAX_NAME_LENGTH } from '../../src/lib/nodeOptions.js'
+import { HARDWARE_OPTIONS, HABITAT_OPTIONS, MAX_NAME_LENGTH, nameError } from '../../src/lib/nodeOptions.js'
 
 const VALID = {
   name: 'Willow Creek', hardware_type: 'rpi-4', lat: 40.1, lon: -105.2,
@@ -22,7 +22,7 @@ function accepts(input, field, expected) {
 function refuses(input, field) {
   const result = parseRegistration(input)
   assert.deepEqual(Object.keys(result), ['error'], `accepted ${field}: ${show(input?.[field])}`)
-  assert.match(result.error, new RegExp(`^${field} `), 'the error names the field')
+  assert.ok(result.error.startsWith(`${field} `), `the error names the field: ${result.error}`)
 }
 const acceptsValue = (field, value, expected = value, rest = {}) =>
   accepts({ ...VALID, ...rest, [field]: value }, field, expected)
@@ -117,7 +117,7 @@ test('species_whitelist', () => {
 
 test('the wizard offers the shared lists and limits the name', () => {
   const page = readFileSync(new URL('../../src/pages/RegisterNode.jsx', import.meta.url), 'utf8')
-  assert.match(page, /^import \{ HARDWARE_OPTIONS, HABITAT_OPTIONS, MAX_NAME_LENGTH \} from '\.\.\/lib\/nodeOptions'$/m)
+  assert.match(page, /^import \{ HARDWARE_OPTIONS, HABITAT_OPTIONS, MAX_NAME_LENGTH, nameError \} from '\.\.\/lib\/nodeOptions'$/m)
   // Run the input's own expression: maxLength would count an emoji as two and stop at 30.
   const limit = page.match(/update\('nodeName', (.+)\)\} \/>/)[1]
   const typed = new Function('e', 'MAX_NAME_LENGTH', `return ${limit}`)
@@ -126,6 +126,22 @@ test('the wizard offers the shared lists and limits the name', () => {
     assert.equal(typed({ target: { value: char.repeat(61) } }, MAX_NAME_LENGTH), char.repeat(60))
   }
   assert.equal(MAX_NAME_LENGTH, 60)
+})
+
+// The name can only be edited on step 1, so a name the server refuses must not get past it.
+test('the wizard stops on a name the server would refuse', () => {
+  const page = readFileSync(new URL('../../src/pages/RegisterNode.jsx', import.meta.url), 'utf8')
+  const handlers = page.match(/onClick=\{\(\) => [^\n]*setStep\(2\)\}/g)
+  assert.equal(handlers?.length, 1, 'one way to step 2')
+  const onContinue = new Function('form', 'nameError', 'setStep', handlers[0].slice('onClick={() => '.length, -1))
+  for (const [nodeName, goesOn] of [
+    ['', false], ['   ', false], ['a\u202Eb', false], ['a\u0000b', false], ['Willow Creek', true], ['  森の音 ', true],
+  ]) {
+    let step = 1
+    onContinue({ nodeName }, nameError, next => { step = next })
+    assert.equal(step, goesOn ? 2 : 1, JSON.stringify(nodeName))
+    assert.equal('error' in parseRegistration({ ...VALID, name: nodeName }), !goesOn)
+  }
 })
 
 test('a body that is not an object is refused, not thrown', () => {

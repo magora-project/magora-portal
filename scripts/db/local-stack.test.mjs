@@ -47,7 +47,14 @@ try {
 
   for (const host of ['127.0.0.1', '::1', undefined]) {
     const server = createServer().listen(0, host)
-    await once(server, 'listening')
+    try {
+      await once(server, 'listening')
+    } catch (e) {
+      // A computer without IPv6 has no such address to listen on. Anything else is a failure.
+      if (host !== '::1' || !['EAFNOSUPPORT', 'EADDRNOTAVAIL'].includes(e.code)) throw e
+      console.log(`skipped: no IPv6 on this computer (${e.code})`)
+      continue
+    }
     const { port } = server.address()
     ok(`a port with a listener on ${host ?? 'every address'} is busy`, portsFree([port]) === false)
     server.close()

@@ -51,8 +51,8 @@ export function summarizeTransition({ nodeName, status, gapSeconds, expectedInte
 }
 
 // Slack reads <...> as a link or a mention, and & as the start of an escape.
-const escapeSlack = value =>
-  String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+const SLACK_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;' }
+const escapeSlack = value => String(value).replace(/[&<>]/g, char => SLACK_ESCAPES[char])
 
 // A name is whatever the registrant typed. Without backticks it cannot show as code, so it cannot pass
 // for the command that an operator copies from an alert.
