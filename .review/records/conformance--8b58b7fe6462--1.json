@@ -1,0 +1,114 @@
+{
+  "schema": 1,
+  "type": "conformance",
+  "slot": "conformance",
+  "input": {
+    "kind": "pr",
+    "identity": "8b58b7fe6462ce493a76bb7321062cf2161ccafc",
+    "mergeBase": "e835962046587ac7300a9cca733292b4468a2da5",
+    "head": "02dad53319ff1d79118c7d2a943a8766e60191c6"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [
+    {
+      "id": "D37",
+      "severity": "P3",
+      "summary": "D37: Spec §3.6 says hidden nodes still count toward the account limit; the SQL implements this, but the account-limit tests never hide a counted node, leaving this safeguard untested.",
+      "file": "scripts/db/node-registration-guardrails.itest.mjs",
+      "line": 350
+    },
+    {
+      "id": "D38",
+      "severity": "P3",
+      "summary": "D38: Task 2 specifies 19 recent nodes owned by other accounts for the daily-limit fixture; the test instead uses 18 from other accounts and one from the requester, a harmless improvement that also checks requester inclusion.",
+      "file": "scripts/db/node-registration-guardrails.itest.mjs",
+      "line": 369
+    },
+    {
+      "id": "conformance--5457056bd4ae--1#D37",
+      "severity": "P2",
+      "summary": "D37: Spec §3.6 promises a readable 502 and an account-id log when provision-node gives no answer, but the fetch has no timeout and the test only simulates rejection, so a stalled request waits until platform termination without that response or log.",
+      "file": "api/register-node.js",
+      "line": 103,
+      "disposition": {
+        "kind": "fixed",
+        "by": "conformance--8b58b7fe6462--1"
+      }
+    }
+  ],
+  "supersedes": "conformance--5457056bd4ae--1",
+  "conformance": {
+    "tasks": [
+      "T1",
+      "T2",
+      "T3",
+      "T4",
+      "T5"
+    ],
+    "deviations": [
+      "D37",
+      "D38"
+    ],
+    "commands": [
+      {
+        "cmd": "npm run test:db -- --only node-registration-guardrails",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run check:migrations",
+        "exit": 0
+      },
+      {
+        "cmd": "node scripts/db/node-registration-check.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "node scripts/db/local-stack.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "node supabase/functions/provision-node/provision.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run check:deno",
+        "exit": 0
+      },
+      {
+        "cmd": "node api/_lib/registration.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "node api/_node_status/notify.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "node api/register-node.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "npm test",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run lint:ratchet",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run build",
+        "exit": 0
+      }
+    ],
+    "plan": {
+      "path": "docs/superpowers/plans/2026-12-27-node-registration-guardrails.md",
+      "blob": "429263738776c6e0989ba2f23a3dd8e5cd84385c"
+    }
+  },
+  "createdAt": "2026-12-28T17:40:26.507Z"
+}
