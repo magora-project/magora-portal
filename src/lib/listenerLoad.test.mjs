@@ -198,3 +198,43 @@ test('a failed read applies null and refresh resolves', async t => {
 
   assert.deepEqual(unhandled, [])
 })
+
+test('isCurrent is true only for the user last set', () => {
+  const h = harness()
+  h.loader.setUser('a')
+  assert.equal(h.loader.isCurrent('a'), true)
+  assert.equal(h.loader.isCurrent('b'), false)
+  h.loader.setUser('b')
+  assert.equal(h.loader.isCurrent('a'), false)
+  assert.equal(h.loader.isCurrent('b'), true)
+})
+
+test('isCurrent is false for null', () => {
+  const h = harness()
+  assert.equal(h.loader.isCurrent(null), false)
+  h.loader.setUser('a')
+  h.loader.setUser(null)
+  assert.equal(h.loader.isCurrent(null), false)
+  assert.equal(h.loader.isCurrent('a'), false)
+})
+
+test('isCurrent stays true when the same user is set again', () => {
+  const h = harness()
+  h.loader.setUser('a')
+  h.loader.setUser('a')
+  assert.equal(h.loader.isCurrent('a'), true)
+})
+
+test('code after a cancelled refresh sees the new user as current', async () => {
+  for (const next of ['b', null]) {
+    const h = harness()
+    h.loader.setUser('a')
+    let seen = null
+    h.loader.refresh().then(() => {
+      seen = { a: h.loader.isCurrent('a'), b: h.loader.isCurrent('b') }
+    })
+    h.loader.setUser(next)
+    await tick()
+    assert.deepEqual(seen, { a: false, b: next === 'b' }, `next: ${next}`)
+  }
+})
