@@ -16,7 +16,8 @@
 -- APPLY WITH: supabase db query --linked -f <this file>
 -- WRITE-ONLY rollback: reviewed and applied manually. Do not auto-apply.
 
--- 1. Refuse while a node is hidden. The lock makes a hide_node call that started meanwhile wait. It
+-- 1. Refuse while a node is hidden. The lock stops a hide_node call that starts meanwhile: it waits, or
+-- fails with a deadlock error, and either way hides nothing that this file then publishes. It
 -- must not be ACCESS EXCLUSIVE: a visitor's query locks its table and then reads hidden_nodes through
 -- the policy, while this file goes on to lock those tables, so blocking that read would deadlock.
 do $$

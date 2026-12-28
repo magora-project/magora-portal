@@ -327,7 +327,7 @@ try {
       from pg_proc where pronamespace = 'public'::regnamespace and proname = any ($1)`, [NEW_FUNCTIONS])
     ok('every new function exists once', rows.map((f) => f.name).sort().join() === [...NEW_FUNCTIONS].sort().join(), JSON.stringify(rows))
     for (const f of rows) ok(`${f.name} is SECURITY DEFINER with a fixed search_path`, f.definer && f.config === '{search_path=public}', JSON.stringify(f))
-    ok('hidden_node_ids is stable', rows.find((f) => f.name === 'hidden_node_ids')?.volatility === 's')
+    for (const name of ['hidden_node_ids', 'node_registration_refusal']) ok(`${name} is stable`, rows.find((f) => f.name === name)?.volatility === 's')
     // A stable function would count with the snapshot taken before it waited for the lock.
     for (const name of ['register_node', 'cancel_node_registration']) ok(`${name} is volatile`, rows.find((f) => f.name === name)?.volatility === 'v')
   })
@@ -353,7 +353,8 @@ try {
     await ageFixtures()
     const asker = await addUser(), a = await addUser(), b = await addUser()
     await addNodes(a, 10, '23 hours 59 minutes')
-    await addNodes(b, 9, '1 minute')
+    await addNodes(b, 8, '1 minute')
+    await addNodes(asker, 1, '1 minute') // the asker's own nodes count too
     await refusalIs('daily_limit: 19 nodes in the last 24 hours is allowed', asker, null)
     const [twentieth] = await addNodes(b, 1, '23 hours 59 minutes')
     await refusalIs('daily_limit: 20 nodes in the last 24 hours is refused', asker, 'daily_limit')
@@ -467,13 +468,19 @@ try {
     ok('cleanup: a late register_node inserts nothing', !await nodeExists(node))
   })
 
-  await check('cancel_node_registration age limit', async () => {
+  await check('cancel_node_registration limits', async () => {
+    await ageFixtures()
     // Neither id has an auth user, as after provision-node's first cleanup step.
     const [old] = await addNodes(S, 1, '61 minutes'), [recent] = await addNodes(S, 1, '59 minutes')
     const kept = await cancel(old)
     ok('cancel_node_registration leaves a node created 61 minutes ago', !kept.err && await nodeExists(old), detail(kept))
     const gone = await cancel(recent)
     ok('cancel_node_registration deletes a node created 59 minutes ago', !gone.err && !await nodeExists(recent), detail(gone))
+    // provision-node still cancels when deleting the auth user failed.
+    const node = await addUser()
+    await mustSucceed(register(node, await addUser()))
+    const withUser = await cancel(node)
+    ok('cancel_node_registration deletes a node whose auth user is still there', !withUser.err && !await nodeExists(node), detail(withUser))
     const unknown = await cancel(randomUUID())
     ok('cancel_node_registration succeeds for an unknown id', !unknown.err, detail(unknown))
   })
