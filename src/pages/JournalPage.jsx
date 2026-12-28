@@ -17,7 +17,7 @@ import {
 } from '../lib/listener'
 import { OPENSTREETMAP_ATTRIBUTION, OPENSTREETMAP_TILE_URL } from '../lib/mapTiles'
 import { token } from '../lib/tokens'
-import { loadIsFollowing, ownedValue, startOwnedLoad } from '../lib/followState'
+import { createFollowReads, loadIsFollowing, ownedValue } from '../lib/followState'
 
 const C = {
   bg: 'var(--c-forest-bg)', card: 'var(--c-forest-card)', border: 'var(--c-forest-border)',
@@ -58,9 +58,7 @@ function followOwnerOf(user, profile) {
   return user?.id && profile?.id ? `${user.id}:${profile.id}` : null
 }
 
-export default function JournalPage() {
-  const { handle: rawHandle } = useParams()
-  const handle = rawHandle?.toLowerCase() || ''
+function Journal({ handle }) {
   const navigate = useNavigate()
   const { user, loading: authLoading, listener, refreshListener, openSignIn } = useAuth()
   const [profile, setProfile] = useState(null)
@@ -79,10 +77,13 @@ export default function JournalPage() {
   const [nodes, setNodes] = useState([])
   // Holds { owner, value }, so a follow read or toggle for one pair never counts for another.
   const [follow, setFollow] = useState(null)
+  const [followReads] = useState(() => createFollowReads(setFollow))
   const followOwner = followOwnerOf(user, profile)
   const following = ownedValue(follow, followOwner, false)
   // The last committed owner, for a toggle that finishes after its click.
   const followOwnerRef = useRef(null)
+  // Whether this instance is on the page, for a read or claim that navigates when it finishes.
+  const mountedRef = useRef(false)
   const [followerCount, setFollowerCount] = useState(0)
   const [followBusy, setFollowBusy] = useState(false)
   const mobileInsight = useEcosystemInsight()
@@ -99,7 +100,14 @@ export default function JournalPage() {
   const isOwner = !!(profile?.id && user?.id === profile.id)
   const isClaiming = isMeRoute && user && !listener?.handle && !profile?.handle
 
+  // This cleanup runs inside the commit that removes the page; an ordinary effect's may run after it.
+  useLayoutEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
+
   useEffect(() => {
+    let cancelled = false
     async function loadProfile() {
       setLoading(true)
       setNotFound(false)
@@ -122,6 +130,7 @@ export default function JournalPage() {
         }
 
         const own = await getListenerByUser(user.id)
+        if (cancelled || !mountedRef.current) return
         if (own?.handle) {
           navigate(`/journal/${own.handle}`, { replace: true })
           return
@@ -132,6 +141,7 @@ export default function JournalPage() {
       }
 
       const publicProfile = await getListenerByHandle(handle)
+      if (cancelled) return
       if (!publicProfile) {
         setNotFound(true)
         setProfile(null)
@@ -144,13 +154,16 @@ export default function JournalPage() {
     }
 
     loadProfile().catch((err) => {
+      if (cancelled) return
       console.warn('Journal load failed:', err)
       setError('Unable to load this journal right now.')
       setLoading(false)
     })
+    return () => { cancelled = true }
   }, [handle, authLoading, user, listener, navigate, isMeRoute])
 
   useEffect(() => {
+    let cancelled = false
     async function loadEntries() {
       if (!profile?.handle) {
         setEntries([])
@@ -172,6 +185,7 @@ export default function JournalPage() {
           .eq('listener_handle', profile.handle)
           .order('started_at', { ascending: false }).limit(100),
       ])
+      if (cancelled) return
 
       if (mobRes.error || sessRes.error) {
         console.warn('Journal entries failed:', mobRes.error || sessRes.error)
@@ -186,11 +200,13 @@ export default function JournalPage() {
     }
 
     loadEntries()
+    return () => { cancelled = true }
   }, [profile])
 
   // Listening posts: nodes (hardware stations) this Listener stewards, via
   // nodes.owner_id = their auth uid (= the listener id). Public-readable.
   useEffect(() => {
+    let cancelled = false
     async function loadNodes() {
       if (!profile?.id) { setNodes([]); return }
       const { data, error } = await supabase
@@ -198,10 +214,12 @@ export default function JournalPage() {
         .select('id, name, hardware_type, habitat_type, is_active')
         .eq('owner_id', profile.id)
         .order('name')
+      if (cancelled) return
       if (error) { console.warn('Journal nodes failed:', error); setNodes([]) }
       else setNodes(data || [])
     }
     loadNodes()
+    return () => { cancelled = true }
   }, [profile])
 
   // The profile editor now lives in the navbar and refreshes `listener`. For the
@@ -216,8 +234,10 @@ export default function JournalPage() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!profile?.id) { setFollowerCount(0); return }
+    let cancelled = false
     supabase.rpc('listener_follower_count', { l: profile.id })
-      .then(({ data }) => setFollowerCount(data ?? 0))
+      .then(({ data }) => { if (!cancelled) setFollowerCount(data ?? 0) })
+    return () => { cancelled = true }
   }, [profile])
 
   // Set inside the commit, so no response is handled between a change of pair and this update.
@@ -226,11 +246,10 @@ export default function JournalPage() {
   }, [followOwner])
 
   // Is the signed-in viewer following this journal?
-  useEffect(() => startOwnedLoad(
+  useEffect(() => followReads.read(
     followOwnerOf(user, profile),
     () => loadIsFollowing(supabase, profile.id, user.id),
-    setFollow,
-  ), [profile, user])
+  ), [profile, user, followReads])
 
   async function toggleFollow() {
     if (!user) { openSignIn(); return }
@@ -238,7 +257,7 @@ export default function JournalPage() {
     const owner = followOwner
     // The write's result applies only if the pair it was clicked for is still current.
     const setFollowingIfCurrent = value => {
-      if (followOwnerRef.current === owner) setFollow({ owner, value })
+      if (followOwnerRef.current === owner) followReads.settle(owner, value)
     }
     setFollowBusy(true)
     if (following) {
@@ -315,7 +334,7 @@ export default function JournalPage() {
         avatar_path,
       })
       await refreshListener()
-      navigate(`/journal/${created.handle}`)
+      if (mountedRef.current) navigate(`/journal/${created.handle}`)
     } catch (err) {
       console.warn('Claim failed:', err)
       setClaimError(err.message || 'Could not claim that handle. Try another.')
@@ -595,6 +614,16 @@ export default function JournalPage() {
 
     </div>
   )
+}
+
+// A new key gives each journal, or each user on /journal/me, a new Journal, which clears the old
+// journal's state. The prefixes keep any handle in the address from matching a /journal/me key.
+export default function JournalPage() {
+  const { handle: rawHandle } = useParams()
+  const handle = rawHandle?.toLowerCase() || ''
+  const { user } = useAuth()
+  const key = handle === 'me' ? `me:${user?.id ?? ''}` : `handle:${handle}`
+  return <Journal key={key} handle={handle} />
 }
 
 const S = {
