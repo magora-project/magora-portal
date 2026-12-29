@@ -117,9 +117,13 @@ function Journal({ handle }) {
   useEffect(() => {
     let cancelled = false
     // Goes to the user's own journal, or shows it here if the user or the address has changed.
+    // The browser can already be at that journal, because this page's own navigation has not
+    // rendered yet. Going there again keeps the journal from loading here and on the new page.
     function openOwnJournal(own) {
-      if (own?.handle && canOpenJournalOf(user.id)) {
-        navigate(`/journal/${own.handle}`, { replace: true })
+      const path = `/journal/${own?.handle}`
+      const alreadyThere = isCurrentUser(user.id) && window.location.pathname === path
+      if (own?.handle && (canOpenJournalOf(user.id) || alreadyThere)) {
+        navigate(path, { replace: true })
         return
       }
       setProfile(own)
@@ -172,7 +176,7 @@ function Journal({ handle }) {
       setLoading(false)
     })
     return () => { cancelled = true }
-  }, [handle, authLoading, user, listener, navigate, isMeRoute, canOpenJournalOf])
+  }, [handle, authLoading, user, listener, navigate, isMeRoute, canOpenJournalOf, isCurrentUser])
 
   useEffect(() => {
     let cancelled = false
