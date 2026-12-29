@@ -14,6 +14,7 @@ const AuthContext = createContext({
   signOut: () => {},
   openSignIn: () => {},
   refreshListener: () => {},
+  isCurrentUser: () => false,
   promptHandleClaim: () => {},
 })
 
@@ -63,6 +64,8 @@ export function AuthProvider({ children }) {
     signOut: () => supabase.auth.signOut(),
     openSignIn: () => setSignInOpen(true),
     refreshListener: listenerLoader.refresh,
+    // Whether a user id is the signed-in user's. Follows sign-in at once, before the next render.
+    isCurrentUser: listenerLoader.isCurrent,
     // Called at a natural moment (right after a Listen is posted) to nudge a
     // handle-less Listener to claim one for their journal — no-op if they already
     // have one, so callers don't have to check. Also a no-op once another user is current.

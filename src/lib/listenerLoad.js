@@ -29,5 +29,8 @@ export function createListenerLoader(read, apply) {
       start()
     },
     refresh: () => start(),
+    // Whether id is the current user. Changes as soon as setUser is called, before any profile is
+    // applied. False for null.
+    isCurrent: id => id !== null && id === userId,
   }
 }

@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "type": "conformance",
+  "slot": "conformance",
+  "input": {
+    "kind": "pr",
+    "identity": "7d97d35ea20e1b9d351dcddf17d5be3e875c0d41",
+    "mergeBase": "e835962046587ac7300a9cca733292b4468a2da5",
+    "head": "2f0d5b4730de1a302de9910025a2ad018564e7f1"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [],
+  "supersedes": null,
+  "conformance": {
+    "tasks": [
+      "T1",
+      "T2"
+    ],
+    "deviations": [],
+    "commands": [
+      {
+        "cmd": "node src/lib/listenerLoad.test.mjs",
+        "exit": 0
+      },
+      {
+        "cmd": "npm test",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run lint:ratchet",
+        "exit": 0
+      },
+      {
+        "cmd": "npm run build",
+        "exit": 0
+      },
+      {
+        "cmd": "node scripts/visual/compare.mjs build --here --out .visual/journal",
+        "exit": 0
+      },
+      {
+        "cmd": "node scripts/visual/compare.mjs capture --dist .visual/journal/dist --out .visual/journal/shots --brand current",
+        "exit": 0
+      },
+      {
+        "cmd": "node scripts/visual/compare.mjs diff .visual/base/shots-a .visual/journal/shots",
+        "exit": 0
+      }
+    ],
+    "plan": {
+      "path": "docs/superpowers/plans/2026-12-28-journal-live-navigation.md",
+      "blob": "3a2ed2ae23aee2e82bf752e3ba60cb64b91cda20"
+    }
+  },
+  "createdAt": "2026-12-29T02:29:46.744Z"
+}

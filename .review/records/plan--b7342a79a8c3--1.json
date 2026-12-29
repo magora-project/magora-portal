@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "type": "plan",
+  "slot": "plan",
+  "input": {
+    "kind": "blob",
+    "identity": "b7342a79a8c394057aa5209174a7b90b8f5badef",
+    "path": "docs/superpowers/plans/2026-12-28-journal-live-navigation.md"
+  },
+  "reviewer": {
+    "vendor": "openai",
+    "model": "codex-cli"
+  },
+  "authorVendor": "anthropic",
+  "outcome": "completed",
+  "verdict": "pass",
+  "findings": [],
+  "supersedes": null,
+  "rev": "e835962046587ac7300a9cca733292b4468a2da5",
+  "tasks": [
+    "T1",
+    "T2"
+  ],
+  "createdAt": "2026-12-28T16:51:29.197Z"
+}
